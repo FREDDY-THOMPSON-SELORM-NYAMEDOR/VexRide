@@ -25,6 +25,12 @@ html, body {
   background-color: #000000;
 }
 
+@media screen and (max-width: 767px) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
+
 button, [role="button"] {
   touch-action: manipulation;
 }
