@@ -372,6 +372,7 @@ async function getMarketplaceRequests(userId, requestId) {
 
 async function notifyCompatibleMarketplaceUsers(request) {
   const compatibleRequests = await getMarketplaceRequests(request.user_id, request.id);
+  if (!compatibleRequests) return;
   const recipientUserIds = new Set(
     compatibleRequests
       .map((candidate) => Number(candidate.userId))

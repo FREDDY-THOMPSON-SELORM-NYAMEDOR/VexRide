@@ -88,6 +88,24 @@ test('starting a new search cancels the user previous open search', async () => 
   assert.equal(response.payload.request.status, 'pending');
 });
 
+test('a ride that expires before marketplace notification does not fail creation', async () => {
+  getMemoryStore().users.push({ id: 1, name: 'Rider', email: 'rider@example.com' });
+  const response = createResponse();
+  await rideController.findRide({
+    body: {
+      origin: 'Madina',
+      destination: 'University of Ghana',
+      time: new Date(Date.now() - 61 * 60 * 1000).toISOString(),
+      userName: 'Rider',
+      userEmail: 'rider@example.com'
+    }
+  }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.payload.success, true);
+  assert.equal(getMemoryStore().rideRequests[0].status, 'cancelled');
+});
+
 test('marketplace excludes expired requests and keeps active requests available', async () => {
   const now = Date.now();
   const store = getMemoryStore();
