@@ -30,10 +30,10 @@ function setMemoryStore(store) {
   memoryStore = store;
 }
 
-function parseRideTime(value) {
+function parseRideTime(value, now = new Date()) {
   if (!value) return new Date();
   const text = String(value).trim();
-  const today = new Date();
+  const today = new Date(now);
   const timeMatch = text.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
   if (timeMatch) {
     let hour = Number(timeMatch[1]);
@@ -48,6 +48,7 @@ function parseRideTime(value) {
     }
     const date = new Date(today);
     date.setHours(hour, minute, 0, 0);
+    if (date <= today) date.setDate(date.getDate() + 1);
     return date;
   }
 

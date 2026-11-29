@@ -290,7 +290,8 @@ async function getMarketplaceRequests(userId, requestId) {
   const ownRequest = dbReady
     ? await RideRequest.findOne({ where: { id: Number(requestId), user_id: Number(userId) } })
     : memoryStore.rideRequests.find((entry) => Number(entry.id) === Number(requestId) && Number(entry.user_id) === Number(userId));
-  if (!ownRequest || !SEARCHABLE_REQUEST_STATUSES.includes(ownRequest.status) || isUnmatchedRequestExpired(ownRequest)) return null;
+  if (!ownRequest) return null;
+  if (!SEARCHABLE_REQUEST_STATUSES.includes(ownRequest.status) || isUnmatchedRequestExpired(ownRequest)) return [];
   const ownDepartureTime = new Date(ownRequest.time).getTime();
   if (!Number.isFinite(ownDepartureTime)) return [];
   const departureWindowStart = new Date(ownDepartureTime - MAX_DEPARTURE_TIME_DIFFERENCE_MS);
