@@ -1,5 +1,6 @@
 const { Group, GroupMember, User } = require('../models');
 const { getDbReady, getMemoryStore } = require('../utils/helpers');
+const { dispatchPush, notifyAllUsersExcept } = require('../services/pushNotifications');
 
 let io;
 
@@ -13,6 +14,16 @@ function broadcast(event, payload) {
 
 function emitToUser(userId, event, payload) {
   if (io) io.to(`user:${userId}`).emit(event, payload);
+}
+
+async function getGroupMemberUserIds(groupId) {
+  if (getDbReady()) {
+    return (await GroupMember.findAll({ where: { group_id: groupId }, attributes: ['user_id'] }))
+      .map((membership) => Number(membership.user_id));
+  }
+  return getMemoryStore().groupMembers
+    .filter((membership) => Number(membership.group_id) === Number(groupId))
+    .map((membership) => Number(membership.user_id));
 }
 
 function parseDeadline(value) {
@@ -158,6 +169,13 @@ const groupController = {
 
       const groupForUser = await serializeGroup(group, userId);
       broadcast('groupCreated', { group: await serializeGroup(group) });
+      notifyAllUsersExcept([Number(userId)], {
+        type: 'groupCreated',
+        title: 'New community ride',
+        body: `A new group ride is available: ${group.origin} to ${group.location}.`,
+        url: `/group/${encodeURIComponent(group.id)}`,
+        data: { groupId: group.id }
+      }).catch((error) => console.error('Could not send community group notification:', error.message));
       res.json({ success: true, group: groupForUser, membership });
     } catch (error) {
       console.error('Error creating group:', error);
@@ -213,6 +231,7 @@ const groupController = {
         return res.status(403).json({ success: false, message: 'Group is full' });
       }
 
+      const existingMemberUserIds = await getGroupMemberUserIds(group.id);
       const membership = dbReady
         ? await GroupMember.create({ group_id: groupId, user_id: userId, status: 'probation', payment_status: 'pending' })
         : { id: memoryStore.groupMembers.length + 1, group_id: groupId, user_id: userId, status: 'probation', payment_status: 'pending', createdAt: new Date(), updatedAt: new Date() };
@@ -221,6 +240,13 @@ const groupController = {
 
       const groupForUser = await serializeGroup(group, userId);
       broadcast('groupJoined', { groupId, group: await serializeGroup(group) });
+      dispatchPush(existingMemberUserIds, {
+        type: 'groupJoined',
+        title: 'A rider joined your group',
+        body: `A rider joined the group ride from ${group.origin} to ${group.location}.`,
+        url: `/group/${encodeURIComponent(group.id)}`,
+        data: { groupId: group.id }
+      });
       res.json({ success: true, membership, group: groupForUser, paymentAmount: getGroupShareAmount(group) });
     } catch (error) {
       console.error('Error browsing groups:', error);
@@ -248,6 +274,14 @@ const groupController = {
         eta: '6 mins',
         groupId
       };
+      const bookingUserId = Number(req.body.userId);
+      dispatchPush((await getGroupMemberUserIds(group.id)).filter((memberUserId) => memberUserId !== bookingUserId), {
+        type: 'groupRideBooked',
+        title: 'Group ride booked',
+        body: `The ride for ${group.origin} to ${group.location} has been booked.`,
+        url: `/group/${encodeURIComponent(group.id)}`,
+        data: { groupId: group.id }
+      });
       broadcast('groupRideBooked', { groupId, ride: rideDetails });
       res.json({ success: true, ride: rideDetails });
     } catch (error) {

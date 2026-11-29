@@ -42,7 +42,7 @@ export default function BrowseGroupsScreen({ navigation, route }) {
   }
 
   async function handleBook(groupId) {
-    try { const result = await postJson('/bookGroupRide', { groupId }); setActivity(prev => [`Ride booked for group #${groupId}: ${result.ride.car}`, ...prev].slice(0, 4)); }
+    try { const result = await postJson('/bookGroupRide', { groupId, userId: currentUser?.id }); setActivity(prev => [`Ride booked for group #${groupId}: ${result.ride.car}`, ...prev].slice(0, 4)); }
     catch (error) { logError('Book group ride', error); setActivity(prev => [`${friendlyError(error, 'Could not book the group ride. Please try again.')}`, ...prev].slice(0, 4)); }
   }
 

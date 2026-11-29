@@ -35,6 +35,9 @@
     },
     "plugins": [
       "expo-status-bar",
+      "expo-notifications",
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging",
       [
         "expo-location",
         {

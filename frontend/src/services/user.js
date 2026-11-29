@@ -3,6 +3,7 @@ import { postJson } from './api';
 import { stopLiveLocationTracking } from './liveLocation';
 import { joinUser, leaveUser } from './socket';
 import { clearPrivateOfflineCache } from './offlineCache';
+import { registerPushNotifications, unregisterPushNotifications } from './pushNotifications';
 
 const USER_KEY = 'vex-current-user';
 
@@ -13,6 +14,11 @@ export async function saveUser(user) {
   }
   await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
   if (user?.id) joinUser(user.id);
+  if (user?.id) {
+    registerPushNotifications(user).catch((error) => {
+      console.warn('Could not register push notifications:', error.message || error);
+    });
+  }
 }
 
 export async function getStoredUser() {
@@ -28,6 +34,13 @@ export async function logoutUser() {
   console.log('logout')
   const user = await getStoredUser();
   await stopLiveLocationTracking();
+  if (user?.id) {
+    try {
+      await unregisterPushNotifications(user);
+    } catch (error) {
+      console.warn('Could not unregister push notifications:', error.message || error);
+    }
+  }
   if (user?.id) leaveUser(user.id);
   await clearPrivateOfflineCache();
   await clearStoredUser();

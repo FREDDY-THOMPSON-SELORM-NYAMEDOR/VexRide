@@ -8,7 +8,8 @@ let memoryStore = {
   payments: [],
   groups: [],
   groupMembers: [],
-  connectionRequests: []
+  connectionRequests: [],
+  pushTokens: []
 };
 
 let dbReady = false;

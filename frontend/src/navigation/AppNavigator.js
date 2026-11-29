@@ -23,9 +23,11 @@ import { onSocket } from '../services/socket';
 import { getChatRoomId, incrementUnread, isActiveChatMatch, setUnreadState } from '../services/chatBadge';
 import { logError } from '../services/errorHandling';
 import { clearSearchSession } from '../services/searchSession';
+import { listenForPushNotificationOpens, registerPushNotifications } from '../services/pushNotifications';
 
 const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
+let pendingNotificationData;
 const linking = {
   prefixes: [
     'https://vexride.app',
@@ -55,6 +57,45 @@ const linking = {
   }
 };
 
+function navigateFromNotification(data) {
+  const destination = typeof data.url === 'string' ? data.url : '/';
+  const target = new URL(destination, 'https://vexride.app');
+  const segments = target.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+
+  if (segments[0] === 'connection-requests') {
+    navigationRef.navigate('ConnectionRequests');
+  } else if (segments[0] === 'chat' && segments[1]) {
+    const isGroupChat = target.searchParams.get('type') === 'group' || Boolean(data.rideRequestId);
+    navigationRef.navigate('Chat', isGroupChat
+      ? { rideRequestId: Number(data.rideRequestId || segments[1]) }
+      : { matchId: Number(data.matchId || segments[1]) });
+  } else if (segments[0] === 'request' && segments[1]) {
+    navigationRef.navigate('MyRequests', { requestId: Number(segments[1]) });
+  } else if (segments[0] === 'group' && segments[1]) {
+    navigationRef.navigate('BrowseGroups', { groupId: segments[1] });
+  } else if (segments[0] === 'discover') {
+    navigationRef.navigate('DiscoverRiders');
+  } else if (segments[0] === 'tracking' && segments[1]) {
+    navigationRef.navigate('RideTracking', { matchId: Number(segments[1]) });
+  } else if (segments[0] === 'tracking') {
+    navigationRef.navigate('TrackingHub');
+  } else if (segments[0] === 'ride' && segments[1]) {
+    navigationRef.navigate('RideDetails', { rideId: Number(segments[1]) });
+  } else if (segments[0] === 'match' && segments[1]) {
+    navigationRef.navigate('MatchResult', { matchId: Number(segments[1]) });
+  } else {
+    navigationRef.navigate('Home');
+  }
+}
+
+function handleNotificationOpen(data) {
+  if (!navigationRef.isReady()) {
+    pendingNotificationData = data;
+    return;
+  }
+  navigateFromNotification(data);
+}
+
 export default function AppNavigator() {
   const [initialRoute, setInitialRoute] = useState('Auth');
   const [ready, setReady] = useState(false);
@@ -64,8 +105,13 @@ export default function AppNavigator() {
   useEffect(() => {
     async function loadUser() {
       const storedUser = await getStoredUser();
-      setInitialRoute(storedUser? 'Home' : 'Auth');
+      setInitialRoute(storedUser ? 'Home' : 'Auth');
       setReady(true);
+      if (storedUser?.id) {
+        registerPushNotifications(storedUser).catch((error) => {
+          logError('Register push notifications', error);
+        });
+      }
     }
     loadUser();
   }, []);
@@ -73,6 +119,15 @@ export default function AppNavigator() {
   useEffect(() => {
     if (!ready) return undefined;
     let active = true;
+    let disposed = false;
+    let cleanPushOpens;
+
+    listenForPushNotificationOpens((data) => {
+      if (active) handleNotificationOpen(data);
+    }).then((unsubscribe) => {
+      if (disposed) unsubscribe();
+      else cleanPushOpens = unsubscribe;
+    }).catch((error) => logError('Listen for notification opens', error));
 
     getStoredUser().then(async (user) => {
       if (!active || !user?.id) return;
@@ -123,18 +178,30 @@ export default function AppNavigator() {
 
     return () => {
       active = false;
+      disposed = true;
       cleanMessage();
       cleanConnectionRequest();
       cleanAccepted();
       cleanDeclined();
       cleanGroupMatch();
+      if (cleanPushOpens) cleanPushOpens();
     };
   }, [ready]);
 
   if (!ready) return null;
 
   return (
-    <NavigationContainer ref={navigationRef} linking={linking}>
+    <NavigationContainer
+      ref={navigationRef}
+      linking={linking}
+      onReady={() => {
+        if (pendingNotificationData) {
+          const data = pendingNotificationData;
+          pendingNotificationData = undefined;
+          navigateFromNotification(data);
+        }
+      }}
+    >
       <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{

@@ -15,10 +15,13 @@ async function requestJson(path, options = {}) {
   return data;
 }
 
-export async function postJson(path, body) {
+export async function postJson(path, body, accessToken) {
   return requestJson(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+    },
     body: JSON.stringify(body)
   });
 }
@@ -27,6 +30,17 @@ export async function patchJson(path, body) {
   return requestJson(path, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+
+export async function deleteJson(path, body, accessToken) {
+  return requestJson(path, {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+    },
     body: JSON.stringify(body)
   });
 }

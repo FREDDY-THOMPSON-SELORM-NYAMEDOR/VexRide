@@ -7,6 +7,8 @@ const { Server } = require('socket.io');
 const sequelize = require('./config/database');
 const { User, RideRequest, Match, ChatMessage, Payment, Group, GroupMember, ConnectionRequest } = require('./models');
 const { setDbReady, setMemoryStore, getMemoryStore, getDbReady } = require('./utils/helpers');
+const { dispatchPush } = require('./services/pushNotifications');
+const { authenticateToken } = require('./utils/authTokens');
 
 // Controllers
 const userController = require('./controllers/userController');
@@ -14,6 +16,7 @@ const { rideController, setIO: setRideIO, expireUnmatchedRequests } = require('.
 const { matchController, setIO: setMatchIO } = require('./controllers/matchController');
 const { paymentController, setIO: setPaymentIO } = require('./controllers/paymentController');
 const { groupController, setIO: setGroupIO } = require('./controllers/groupController');
+const { pushNotificationController } = require('./controllers/pushNotificationController');
 
 const app = express();
 const server = http.createServer(app);
@@ -193,6 +196,18 @@ io.on('connection', (socket) => {
     }
 
     chatParticipantIds.forEach((participantId) => io.to(`user:${participantId}`).emit('chatMessage', payload));
+    dispatchPush(chatParticipantIds.filter((participantId) => participantId !== senderId), {
+      type: 'newMessage',
+      title: numericRequestId ? 'New group chat message' : 'New ride message',
+      body: `${payload.senderName} sent a message in your ride chat.`,
+      url: numericRequestId
+        ? `/chat/${encodeURIComponent(numericRequestId)}?type=group`
+        : `/chat/${encodeURIComponent(numericMatchId)}`,
+      data: {
+        chatId: numericRequestId || numericMatchId,
+        ...(numericRequestId ? { rideRequestId: numericRequestId } : { matchId: numericMatchId })
+      }
+    });
   });
 
   socket.on('messageSeen', async ({ matchId, messageId, userId }) => {
@@ -495,6 +510,9 @@ app.get('/api/marketplace', rideController.marketplace);
 app.post('/api/connections', rideController.sendConnectionRequest);
 app.get('/api/connections', rideController.listConnectionRequests);
 app.patch('/api/connections/:id', rideController.updateConnectionRequest);
+app.post('/api/push-tokens', authenticateToken, pushNotificationController.registerToken);
+app.delete('/api/push-tokens', authenticateToken, pushNotificationController.removeToken);
+app.post('/api/system-notifications', pushNotificationController.sendSystemUpdate);
 app.post('/cancelRide', rideController.cancelRide);
 app.get('/api/requests', rideController.listRequests);
 app.get('/api/requests/:id', rideController.getRequest);
@@ -530,7 +548,7 @@ app.post('/reset-app-data', async (_req, res) => {
     const memoryStore = getMemoryStore();
 
     if (dbReady) {
-      await sequelize.query('TRUNCATE TABLE chat_messages, payments, connection_requests, matches, ride_requests, group_members, groups RESTART IDENTITY CASCADE;');
+      await sequelize.query('TRUNCATE TABLE chat_messages, payments, push_tokens, connection_requests, matches, ride_requests, group_members, groups RESTART IDENTITY CASCADE;');
     } else {
       memoryStore.rideRequests = [];
       memoryStore.matches = [];
@@ -539,6 +557,7 @@ app.post('/reset-app-data', async (_req, res) => {
       memoryStore.groups = [];
       memoryStore.groupMembers = [];
       memoryStore.connectionRequests = [];
+      memoryStore.pushTokens = [];
     }
 
     res.json({ success: true, message: 'App data cleared' });
@@ -579,7 +598,8 @@ async function init() {
       payments: [],
       groups: [],
       groupMembers: [],
-      connectionRequests: []
+      connectionRequests: [],
+      pushTokens: []
     });
   }
 
