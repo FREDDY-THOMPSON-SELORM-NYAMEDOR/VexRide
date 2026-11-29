@@ -38,6 +38,7 @@
       "expo-notifications",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
+      "@rnmapbox/maps",
       [
         "expo-location",
         {

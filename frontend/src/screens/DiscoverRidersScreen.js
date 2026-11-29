@@ -7,6 +7,8 @@ import { onSocket } from '../services/socket';
 import { clearSearchSession } from '../services/searchSession';
 import { FlagIcon, PinIcon, SearchIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import MarketplaceMap from '../components/MarketplaceMap';
+import { getCurrentLocation } from '../services/currentLocation';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
@@ -22,6 +24,8 @@ function originLabel(request) {
 export default function DiscoverRidersScreen({ navigation, route }) {
   const [request, setRequest] = useState(route?.params?.request || null);
   const [riders, setRiders] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [currentLocation, setCurrentLocation] = useState(null);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connectingId, setConnectingId] = useState(null);
@@ -39,6 +43,8 @@ export default function DiscoverRidersScreen({ navigation, route }) {
       );
       if (activeRequest) setRequest(activeRequest);
     }
+    const groupsResult = await getJson(`/browseGroups?userId=${storedUser.id}`);
+    setGroups(groupsResult.groups || []);
     const requestId = activeRequest?._id || activeRequest?.id;
     if (!requestId) {
       setRiders([]);
@@ -50,6 +56,14 @@ export default function DiscoverRidersScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
+    getCurrentLocation().then((location) => {
+      if (active) setCurrentLocation(location);
+    }).catch((locationError) => logError('Get map location', locationError));
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     setLoading(true);
     loadMarketplace().catch((loadError) => {
       if (active) setError(friendlyError(loadError, 'Could not load nearby ride requests.'));
@@ -58,12 +72,20 @@ export default function DiscoverRidersScreen({ navigation, route }) {
     return () => { active = false; };
   }, [loadMarketplace]);
 
-  useEffect(() => onSocket('marketplaceUpdated', () => {
-    loadMarketplace().catch((loadError) => {
-      setError(friendlyError(loadError, 'Could not refresh nearby ride requests.'));
-      logError('Refresh marketplace', loadError);
-    });
-  }), [loadMarketplace]);
+  useEffect(() => {
+    const refresh = () => {
+      loadMarketplace().catch((loadError) => {
+        setError(friendlyError(loadError, 'Could not refresh nearby ride requests.'));
+        logError('Refresh marketplace', loadError);
+      });
+    };
+    const cleanups = [
+      onSocket('marketplaceUpdated', refresh),
+      onSocket('groupCreated', refresh),
+      onSocket('groupJoined', refresh)
+    ];
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [loadMarketplace]);
 
   useEffect(() => {
     const applyResponse = (status) => (connection) => {
@@ -86,6 +108,12 @@ export default function DiscoverRidersScreen({ navigation, route }) {
     loadMarketplace().catch((loadError) => {
       setError(friendlyError(loadError, 'Could not refresh nearby ride requests.'));
       logError('Refresh marketplace', loadError);
+    });
+  }
+
+  function locateCurrentPosition() {
+    getCurrentLocation().then(setCurrentLocation).catch((locationError) => {
+      logError('Locate on marketplace map', locationError);
     });
   }
 
@@ -168,7 +196,28 @@ export default function DiscoverRidersScreen({ navigation, route }) {
           <Text className="text-[#c9e5f4] text-sm ml-7">{formatTime(request?.time)}</Text>
         </View>
 
-          <Text className="text-white text-lg font-black mb-3">Nearby ride requests</Text>
+        <View className="mb-5">
+          <View className="flex-row items-end justify-between mb-3">
+            <View>
+              <Text className="text-white text-lg font-black">Ride map</Text>
+              <Text className="text-[#8eb4c6] text-[10px] mt-1">Meet the people and crews moving your way.</Text>
+            </View>
+            <Text className="text-[#00f2fe] text-[9px] font-black uppercase tracking-widest">Explore</Text>
+          </View>
+          <MarketplaceMap
+            request={request}
+            riders={riders}
+            groups={groups}
+            currentLocation={currentLocation}
+            onLocate={locateCurrentPosition}
+            onConnect={connect}
+            connectingId={connectingId}
+            onOpenGroup={(group) => navigation.navigate('BrowseGroups', { groupId: group.id })}
+            height={420}
+          />
+        </View>
+
+        <Text className="text-white text-lg font-black mb-3">Nearby ride requests</Text>
         {loading ? <ActivityIndicator color="#00f2fe" size="large" /> : null}
         {error ? <Text className="text-[#ff8c73] text-sm mb-3">{error}</Text> : null}
         {!loading && riders.length === 0 ? <Text className="text-[#8eb4c6] text-sm">No similar rides yet. Check back soon.</Text> : null}

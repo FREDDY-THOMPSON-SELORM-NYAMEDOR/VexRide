@@ -94,6 +94,9 @@ npm start
 - To point a build at a different backend, set `EXPO_PUBLIC_API_BASE_URL`
 - Socket.io is used for live ride/group notifications
 - Use Paystack test card `4084 4084 0840 8408` with any future expiry and CVV
+- Ride discovery and live ride views use Mapbox. Set `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` in the frontend build environment for map tiles and road routes.
+- Native Android/iOS builds require an `RNMAPBOX_MAPS_DOWNLOAD_TOKEN` secret with Mapbox `DOWNLOADS:READ` scope. Expo Go does not include the native Mapbox SDK; create a development or production build after setting the secret.
+- Existing ride/group coordinates are used for map markers. Newly created community groups store selected pickup and destination coordinates when the locations are selected from search or pinned on the map.
 
 ### Progressive web app
 

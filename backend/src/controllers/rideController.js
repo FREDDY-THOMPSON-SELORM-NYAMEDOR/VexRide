@@ -208,6 +208,7 @@ async function getGroupLocationState(request) {
       id: userId,
       userId,
       name: user?.name || fallbackRequest?.user_name || 'Rider',
+      profileImage: user?.profile_image || null,
       latitude,
       longitude,
       updatedAt: hasLiveLocation ? user.location_updated_at : null,
@@ -327,18 +328,38 @@ async function getMarketplaceRequests(userId, requestId) {
     const existingConnection = dbReady
       ? await ConnectionRequest.findOne({ where: { ride_request_id: candidate.id, requester_id: Number(userId) } })
       : memoryStore.connectionRequests.find((entry) => Number(entry.ride_request_id) === Number(candidate.id) && Number(entry.requester_id) === Number(userId));
-    const owner = dbReady
-      ? await User.findByPk(candidate.user_id)
-      : memoryStore.users.find((entry) => Number(entry.id) === Number(candidate.user_id));
-    const groupSize = dbReady
-      ? await ConnectionRequest.count({ where: { ride_request_id: candidate.id, status: 'accepted' } }) + 1
-      : memoryStore.connectionRequests.filter((entry) => Number(entry.ride_request_id) === Number(candidate.id) && entry.status === 'accepted').length + 1;
+    const acceptedConnections = dbReady
+      ? await ConnectionRequest.findAll({
+        where: { ride_request_id: candidate.id, status: 'accepted' },
+        attributes: ['requester_id']
+      })
+      : memoryStore.connectionRequests.filter((entry) =>
+        Number(entry.ride_request_id) === Number(candidate.id) && entry.status === 'accepted'
+      );
+    const groupSize = acceptedConnections.length + 1;
     const compatibility = compatibilityScore(ownRequest, candidate, groupSize);
     if (compatibility < 55) continue;
+
+    const memberUserIds = [Number(candidate.user_id), ...acceptedConnections.map((entry) => Number(entry.requester_id))];
+    const memberUsers = dbReady
+      ? await User.findAll({
+        where: { id: memberUserIds },
+        attributes: ['id', 'name', 'profile_image']
+      })
+      : memoryStore.users.filter((entry) => memberUserIds.includes(Number(entry.id)));
+    const owner = memberUsers.find((entry) => Number(entry.id) === Number(candidate.user_id));
     results.push({
       ...serializeRequest(candidate),
       userName: owner?.name || candidate.user_name,
       profileImage: owner?.profile_image || null,
+      members: memberUserIds.map((memberUserId) => {
+        const member = memberUsers.find((entry) => Number(entry.id) === memberUserId);
+        return {
+          id: memberUserId,
+          name: member?.name || 'Rider',
+          profileImage: member?.profile_image || null
+        };
+      }),
       rating: owner?.rating || null,
       verified: Boolean(owner?.email),
       compatibility,

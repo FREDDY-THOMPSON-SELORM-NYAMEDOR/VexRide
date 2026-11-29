@@ -15,7 +15,16 @@ export default function BrowseGroupsScreen({ navigation, route }) {
   const [currentUser, setCurrentUser] = useState(null);
 
   async function loadGroups() {
-    try { const result = await getJson(`/browseGroups?userId=${currentUser?.id}`); setGroups(result.groups || []); }
+    try {
+      const result = await getJson(`/browseGroups?userId=${currentUser?.id}`);
+      const availableGroups = result.groups || [];
+      const selectedGroupId = route?.params?.groupId;
+      setGroups(selectedGroupId
+        ? availableGroups.slice().sort((first, second) =>
+          Number(second.id === Number(selectedGroupId)) - Number(first.id === Number(selectedGroupId))
+        )
+        : availableGroups);
+    }
     catch (error) { logError('Load groups', error); setActivity(prev => [`Could not load groups. Please try again.`, ...prev].slice(0, 4)); }
   }
 
@@ -28,7 +37,7 @@ export default function BrowseGroupsScreen({ navigation, route }) {
     const c4 = onSocket('groupMemberVerified', ({ groupId }) => { setActivity(prev => [`Group member verified for group #${groupId}`, ...prev].slice(0, 4)); loadGroups(); });
     const c3 = onSocket('groupRideBooked', ({ ride }) => setActivity(prev => [`Group ride booked: ${ride.car} in ${ride.eta}`, ...prev].slice(0, 4)));
     return () => { c1(); c2(); c3(); };
-  }, [currentUser]);
+  }, [currentUser, route?.params?.groupId]);
 
   async function handleJoin(groupId) {
     try { const result = await postJson('/joinGroup', { groupId, userId: currentUser?.id }); setGroups(prev => prev.map(g => g.id === groupId ? result.group : g)); setActivity(prev => [`Joined group #${groupId}. Pay GHS${result.paymentAmount} to move out of probation.`, ...prev].slice(0, 4)); }

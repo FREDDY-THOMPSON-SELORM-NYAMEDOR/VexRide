@@ -154,7 +154,11 @@ export default function CreateGroupScreen({ navigation, route }) {
       await postJson('/createGroup', {
         location: location.trim(), origin: origin.trim(), scheduleDate: scheduleDate.trim(),
         budget: Number(budget), maxMembers: Number(maxMembers), time: time.trim(),
-        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser?.id
+        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser?.id,
+        originLatitude: locationValues.origin?.latitude,
+        originLongitude: locationValues.origin?.longitude,
+        destinationLatitude: locationValues.destination?.latitude,
+        destinationLongitude: locationValues.destination?.longitude
       });
       navigation.navigate('BrowseGroups');
     } catch (error) { logError('Create group', error); setMessage(friendlyError(error, 'Could not create the group. Please try again.')); }

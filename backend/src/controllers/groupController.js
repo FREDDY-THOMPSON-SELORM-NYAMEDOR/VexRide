@@ -44,6 +44,13 @@ function isJoinClosed(group) {
   return Number.isNaN(deadline.getTime()) ? false : deadline.getTime() <= Date.now();
 }
 
+function parseCoordinate(value, minimum, maximum) {
+  if (value === null || value === undefined || value === '') return { value: null, valid: true };
+  const coordinate = Number(value);
+  const valid = Number.isFinite(coordinate) && coordinate >= minimum && coordinate <= maximum;
+  return { value: valid ? coordinate : null, valid };
+}
+
 async function serializeGroup(group, userId) {
   const dbReady = getDbReady();
   const memoryStore = getMemoryStore();
@@ -66,6 +73,7 @@ async function serializeGroup(group, userId) {
           userId: user.id,
           membershipId: membership.id,
           name: user.name,
+          profileImage: user.profile_image || null,
           email: user.email,
           status: membership.status,
           payment_status: membership.payment_status
@@ -95,6 +103,7 @@ async function serializeGroup(group, userId) {
           userId: user.id,
           membershipId: membership.id,
           name: user.name,
+          profileImage: user.profile_image || null,
           email: user.email,
           status: membership.status || 'probation',
           payment_status: membership.payment_status || 'pending'
@@ -140,9 +149,29 @@ const groupController = {
         return res.status(400).json({ success: false, message: 'joinDeadline must be on or before the schedule date' });
       }
 
+      const coordinates = {
+        originLatitude: parseCoordinate(req.body.originLatitude, -90, 90),
+        originLongitude: parseCoordinate(req.body.originLongitude, -180, 180),
+        destinationLatitude: parseCoordinate(req.body.destinationLatitude, -90, 90),
+        destinationLongitude: parseCoordinate(req.body.destinationLongitude, -180, 180)
+      };
+      const hasIncompleteCoordinatePair = [
+        ['originLatitude', 'originLongitude'],
+        ['destinationLatitude', 'destinationLongitude']
+      ].some(([latitude, longitude]) =>
+        (coordinates[latitude].value === null) !== (coordinates[longitude].value === null)
+      );
+      if (Object.values(coordinates).some((coordinate) => !coordinate.valid) || hasIncompleteCoordinatePair) {
+        return res.status(400).json({ success: false, message: 'Map coordinates must be valid latitude/longitude pairs' });
+      }
+
       const groupPayload = {
         location: req.body.location,
         origin: req.body.origin,
+        origin_latitude: coordinates.originLatitude.value,
+        origin_longitude: coordinates.originLongitude.value,
+        destination_latitude: coordinates.destinationLatitude.value,
+        destination_longitude: coordinates.destinationLongitude.value,
         budget: req.body.budget,
         max_members: Number(req.body.maxMembers ?? req.body.max_members ?? 4),
         schedule_date: scheduleDateValue,
