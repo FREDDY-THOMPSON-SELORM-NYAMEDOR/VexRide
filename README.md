@@ -123,6 +123,10 @@ Background write queuing and periodic background refresh are not enabled: browse
 
 The static sitemap is published at `/sitemap.xml` and referenced by `/robots.txt`. It currently lists the canonical public entry page only. Ride requests, groups, chats, payments, and tracking routes are omitted because they are user-specific application flows rather than public search landing pages.
 
+### Rider profiles
+
+Rider markers currently use initials-only avatars; profile images are not required or displayed. The backend reserves a nullable `profile_image` field for future enrichment. A future profile editor can let riders update their display name and add an image through an upload/storage flow; keep these details optional and retain the initials avatar as a fallback when no image is available.
+
 ## Running Locally
 
 Start backend and frontend in separate terminals:

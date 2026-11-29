@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
+import Avatar from './Avatar';
 import MapboxSurface from './MapboxSurface';
 import {
   DEFAULT_MAP_CENTER,
@@ -14,35 +15,13 @@ import {
   toLocation
 } from '../services/mapbox';
 
-function initials(name) {
-  return String(name || 'Rider')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0] || '')
-    .join('')
-    .toUpperCase();
-}
-
-function Avatar({ member, size = 34, color = '#ff5e36' }) {
-  const image = member?.profileImage || member?.profile_image;
-  return (
-    <View
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }}
-      className="overflow-hidden items-center justify-center border-2 border-white"
-    >
-      {image ? (
-        <Image source={{ uri: image }} style={{ width: size, height: size }} />
-      ) : (
-        <Text style={{ fontSize: Math.max(9, size * 0.3) }} className="text-white font-black">{initials(member?.name || member?.userName)}</Text>
-      )}
-    </View>
-  );
+function memberName(member) {
+  return member?.name || member?.userName;
 }
 
 function RiderMarker({ rider, selected, onPress }) {
   const members = rider.members?.length ? rider.members : [{
-    name: rider.userName,
-    profileImage: rider.profileImage
+    name: rider.userName
   }];
   const size = Number(rider.groupSize || members.length || 1);
   return (
@@ -54,17 +33,17 @@ function RiderMarker({ rider, selected, onPress }) {
         className={`items-center ${selected ? 'scale-110' : ''}`}
       >
         {size === 1 ? (
-          <Avatar member={members[0]} size={46} color="#ff5e36" />
+          <Avatar name={memberName(members[0])} size={46} color="#ff5e36" />
         ) : size === 2 ? (
           <View className="flex-row items-center">
-            <View className="z-10"><Avatar member={members[0]} size={38} color="#ff5e36" /></View>
-            <View className="-ml-3"><Avatar member={members[1] || members[0]} size={38} color="#00a9c2" /></View>
+            <View className="z-10"><Avatar name={memberName(members[0])} size={38} color="#ff5e36" /></View>
+            <View className="-ml-3"><Avatar name={memberName(members[1] || members[0])} size={38} color="#00a9c2" /></View>
           </View>
         ) : (
           <View className="h-12 w-12 rounded-full bg-[#071426]/95 border-2 border-[#00f2fe] items-center justify-center">
             <View className="flex-row -mb-1">
-              <Avatar member={members[0]} size={23} color="#ff5e36" />
-              <View className="-ml-2"><Avatar member={members[1] || members[0]} size={23} color="#00a9c2" /></View>
+              <Avatar name={memberName(members[0])} size={23} color="#ff5e36" />
+              <View className="-ml-2"><Avatar name={memberName(members[1] || members[0])} size={23} color="#00a9c2" /></View>
             </View>
             <View className="absolute -right-2 -top-2 rounded-full bg-[#ff5e36] px-1.5 py-0.5 border border-white">
               <Text className="text-white text-[9px] font-black">{size}</Text>
@@ -103,7 +82,7 @@ function GroupMarker({ group, selected, onPress }) {
             <View className="flex-row">
               {members.slice(0, 2).map((member, index) => (
                 <View key={member.userId || member.id} className={index ? '-ml-2' : ''}>
-                  <Avatar member={member} size={27} color={index ? '#00a9c2' : '#ff5e36'} />
+                  <Avatar name={memberName(member)} size={27} color={index ? '#00a9c2' : '#ff5e36'} />
                 </View>
               ))}
             </View>
@@ -242,8 +221,7 @@ export default function MarketplaceMap({
   ];
   const meetingFeature = selectedRider ? pointFeature(selectedMeetingPoint, { kind: 'meeting' }) : null;
   const selectedMember = selectedRider?.members?.[0] || {
-    name: selectedRider?.userName,
-    profileImage: selectedRider?.profileImage
+    name: selectedRider?.userName
   };
   const mapOverlay = selectedGroup ? (
     <View className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#071426]/95 border border-[#00f2fe]/40 p-3">
@@ -261,7 +239,7 @@ export default function MarketplaceMap({
   ) : selectedRider ? (
     <View className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#071426]/95 border border-[#ff5e36]/50 p-3">
       <View className="flex-row items-center gap-3">
-        <Avatar member={selectedMember} size={42} />
+        <Avatar name={memberName(selectedMember)} size={42} />
         <View className="flex-1 min-w-0">
           <Text className="text-white text-sm font-black" numberOfLines={1}>{selectedRider.userName || 'VEX rider'}</Text>
           <Text className="text-[#c7d7e8] text-[10px] mt-0.5" numberOfLines={1}>

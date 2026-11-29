@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
+import Avatar from './Avatar';
 import MapboxSurface from './MapboxSurface';
 import {
   DEFAULT_MAP_CENTER,
@@ -102,13 +103,13 @@ export default function LiveLocationMap({ liveLocationState, height = 240, title
             coordinate={toMapCoordinate(participant)}
             allowOverlap
           >
-            <View className="h-11 w-11 rounded-full bg-[#ff5e36] border-[3px] border-white overflow-hidden items-center justify-center shadow-lg">
-              {participant.profileImage ? (
-                <Image source={{ uri: participant.profileImage }} style={{ width: 42, height: 42 }} />
-              ) : (
-                <Text className="text-white text-xs font-black">{String(participant.name || 'R').slice(0, 1).toUpperCase()}</Text>
-              )}
-            </View>
+            <Avatar
+              name={participant.name}
+              size={44}
+              color="#ff5e36"
+              borderWidth={3}
+              className="shadow-lg"
+            />
           </MapboxGL.MarkerView>
         ))}
         {isValidLocation(carLocation) ? (
