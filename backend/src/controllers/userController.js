@@ -1,5 +1,6 @@
 const { ensureUser, findUserByEmail, findUserById, findUserByPhone, getDbReady, getMemoryStore } = require('../utils/helpers');
 const { User } = require('../models');
+const { createAuthToken } = require('../utils/authTokens');
 
 const userController = {
   async getOrCreateUser(req, res) {
@@ -58,13 +59,13 @@ const userController = {
         store.users.push(newUser);
         const safeUser = { ...newUser };
         delete safeUser.password_hash;
-        return res.json({ success: true, user: safeUser, message: 'Account created' });
+        return res.json({ success: true, user: safeUser, accessToken: createAuthToken(safeUser.id), message: 'Account created' });
       }
 
       const user = await User.create({ name, email, phone: phone || null, password_hash, rating: 5.0 });
       const safeUser = { ...user.toJSON() };
       delete safeUser.password_hash;
-      res.json({ success: true, user: safeUser, message: 'Account created' });
+      res.json({ success: true, user: safeUser, accessToken: createAuthToken(safeUser.id), message: 'Account created' });
     } catch (error) {
       console.error(error)
       res.status(500).json({ success: false, message: error.message });
@@ -97,7 +98,7 @@ const userController = {
       const safeUser = user.toJSON ? { ...user.toJSON() } : { ...user };
       delete safeUser.password_hash;
 
-      res.json({ success: true, user: safeUser, message: 'Logged in' });
+      res.json({ success: true, user: safeUser, accessToken: createAuthToken(safeUser.id), message: 'Logged in' });
     } catch (error) {
       console.error(error)
       res.status(500).json({ success: false, message: error.message });

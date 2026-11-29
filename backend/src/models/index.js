@@ -7,6 +7,7 @@ const Payment = require('./Payment');
 const Group = require('./Group');
 const GroupMember = require('./GroupMember');
 const ConnectionRequest = require('./ConnectionRequest');
+const PushToken = require('./PushToken');
 
 User.hasMany(RideRequest, { foreignKey: 'user_id' });
 RideRequest.belongsTo(User, { foreignKey: 'user_id' });
@@ -18,6 +19,8 @@ User.hasMany(ConnectionRequest, { foreignKey: 'requester_id', as: 'sentConnectio
 User.hasMany(ConnectionRequest, { foreignKey: 'recipient_id', as: 'receivedConnections' });
 ConnectionRequest.belongsTo(User, { foreignKey: 'requester_id', as: 'requester' });
 ConnectionRequest.belongsTo(User, { foreignKey: 'recipient_id', as: 'recipient' });
+User.hasMany(PushToken, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+PushToken.belongsTo(User, { foreignKey: 'user_id' });
 
 RideRequest.hasMany(Match, { foreignKey: 'ride1_id' });
 RideRequest.hasMany(Match, { foreignKey: 'ride2_id' });
@@ -50,5 +53,6 @@ module.exports = {
   Payment,
   Group,
   GroupMember,
-  ConnectionRequest
+  ConnectionRequest,
+  PushToken
 };

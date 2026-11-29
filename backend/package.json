@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "VEX backend API with matching, payments, and ride booking",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "echo \"No build step required\"",
     "test": "node --test",
@@ -15,6 +18,7 @@
     "cors": "^2.8.3",
     "dotenv": "^16.6.1",
     "express": "^4.19.2",
+    "firebase-admin": "^14.5.1",
     "pg": "^8.12.0",
     "sequelize": "^6.22.0",
     "socket.io": "^4.1.0"

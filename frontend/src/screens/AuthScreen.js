@@ -31,7 +31,7 @@ export default function AuthScreen({ navigation, route }) {
         if (password !== confirmPassword) throw new Error('Passwords do not match');
       }
       const result = await postJson(endpoint, body);
-      await saveUser(result.user);
+      await saveUser({ ...result.user, accessToken: result.accessToken });
       navigation.replace('Home');
     } catch (error) {
       logError('Authentication', error);

@@ -1,6 +1,7 @@
 const { RideRequest, Match, User, ConnectionRequest } = require('../models');
 const { ensureUser, parseRideTime, getDbReady, getMemoryStore } = require('../utils/helpers');
 const { buildLiveMatchState } = require('../utils/liveLocation');
+const { dispatchPush } = require('../services/pushNotifications');
 const { Op } = require('sequelize');
 
 let io;
@@ -207,6 +208,7 @@ async function getGroupLocationState(request) {
       id: userId,
       userId,
       name: user?.name || fallbackRequest?.user_name || 'Rider',
+      profileImage: user?.profile_image || null,
       latitude,
       longitude,
       updatedAt: hasLiveLocation ? user.location_updated_at : null,
@@ -326,18 +328,38 @@ async function getMarketplaceRequests(userId, requestId) {
     const existingConnection = dbReady
       ? await ConnectionRequest.findOne({ where: { ride_request_id: candidate.id, requester_id: Number(userId) } })
       : memoryStore.connectionRequests.find((entry) => Number(entry.ride_request_id) === Number(candidate.id) && Number(entry.requester_id) === Number(userId));
-    const owner = dbReady
-      ? await User.findByPk(candidate.user_id)
-      : memoryStore.users.find((entry) => Number(entry.id) === Number(candidate.user_id));
-    const groupSize = dbReady
-      ? await ConnectionRequest.count({ where: { ride_request_id: candidate.id, status: 'accepted' } }) + 1
-      : memoryStore.connectionRequests.filter((entry) => Number(entry.ride_request_id) === Number(candidate.id) && entry.status === 'accepted').length + 1;
+    const acceptedConnections = dbReady
+      ? await ConnectionRequest.findAll({
+        where: { ride_request_id: candidate.id, status: 'accepted' },
+        attributes: ['requester_id']
+      })
+      : memoryStore.connectionRequests.filter((entry) =>
+        Number(entry.ride_request_id) === Number(candidate.id) && entry.status === 'accepted'
+      );
+    const groupSize = acceptedConnections.length + 1;
     const compatibility = compatibilityScore(ownRequest, candidate, groupSize);
     if (compatibility < 55) continue;
+
+    const memberUserIds = [Number(candidate.user_id), ...acceptedConnections.map((entry) => Number(entry.requester_id))];
+    const memberUsers = dbReady
+      ? await User.findAll({
+        where: { id: memberUserIds },
+        attributes: ['id', 'name', 'profile_image']
+      })
+      : memoryStore.users.filter((entry) => memberUserIds.includes(Number(entry.id)));
+    const owner = memberUsers.find((entry) => Number(entry.id) === Number(candidate.user_id));
     results.push({
       ...serializeRequest(candidate),
       userName: owner?.name || candidate.user_name,
       profileImage: owner?.profile_image || null,
+      members: memberUserIds.map((memberUserId) => {
+        const member = memberUsers.find((entry) => Number(entry.id) === memberUserId);
+        return {
+          id: memberUserId,
+          name: member?.name || 'Rider',
+          profileImage: member?.profile_image || null
+        };
+      }),
       rating: owner?.rating || null,
       verified: Boolean(owner?.email),
       compatibility,
@@ -358,6 +380,15 @@ async function notifyCompatibleMarketplaceUsers(request) {
   recipientUserIds.forEach((userId) => {
     emitToUser(userId, 'marketplaceUpdated', { requestId: Number(request.id) });
   });
+  if (recipientUserIds.size) {
+    dispatchPush([...recipientUserIds], {
+      type: 'compatibleRidersFound',
+      title: 'Compatible ride request',
+      body: `A rider is heading toward ${request.destination}.`,
+      url: '/discover',
+      data: { requestId: request.id }
+    });
+  }
 }
 
 async function createConnectionRecord({ rideRequestId, requesterId, recipientId, message }) {
@@ -648,6 +679,13 @@ const rideController = {
         rideRequest: serializeRequest(targetRequest)
       };
       emitToUser(Number(targetRequest.user_id), 'connectionRequested', notification);
+      dispatchPush([Number(targetRequest.user_id)], {
+        type: 'connectionRequested',
+        title: 'New connection request',
+        body: `${requester?.name || 'A rider'} wants to connect with your ride request.`,
+        url: '/connection-requests',
+        data: { requestId: targetRequestId, connectionId: connection.id }
+      });
       await notifyCompatibleMarketplaceUsers(targetRequest);
       const connectionPayload = connection.get ? connection.get({ plain: true }) : connection;
       res.status(201).json({ success: true, connection: { ...connectionPayload, ...notification } });
@@ -769,6 +807,17 @@ const rideController = {
       const plainConnection = connection.get ? connection.get({ plain: true }) : { ...connection };
       const recipient = await getUserRecord(connection.recipient_id);
       const requester = await getUserRecord(connection.requester_id);
+      if (status === 'accepted' || status === 'declined') {
+        dispatchPush([Number(connection.requester_id)], {
+          type: status === 'accepted' ? 'connectionAccepted' : 'connectionDeclined',
+          title: status === 'accepted' ? 'Connection accepted' : 'Connection declined',
+          body: status === 'accepted'
+            ? `${recipient?.name || 'The ride owner'} accepted your connection request.`
+            : `${recipient?.name || 'The ride owner'} declined your connection request.`,
+          url: `/request/${encodeURIComponent(connection.ride_request_id)}`,
+          data: { requestId: connection.ride_request_id, connectionId: connection.id }
+        });
+      }
       const eventPayload = {
         ...plainConnection,
         connectionId: plainConnection.id,
@@ -874,6 +923,16 @@ const rideController = {
           : getMemoryStore().connectionRequests.filter((entry) => Number(entry.ride_request_id) === Number(request.id) && entry.status === 'accepted');
         await createGroupMatch(request, acceptedConnections);
         await emitGroupMatchFound(request);
+        dispatchPush([
+          Number(request.user_id),
+          ...acceptedConnections.map((entry) => Number(entry.requester_id))
+        ], {
+          type: 'groupFinalized',
+          title: 'Your ride group is ready',
+          body: 'Your riders are together. Review and confirm the group.',
+          url: `/request/${encodeURIComponent(request.id)}`,
+          data: { requestId: request.id }
+        });
       }
       const payload = await emitRequestUpdated(request);
       res.json({ success: true, request: payload });
@@ -928,6 +987,13 @@ const rideController = {
             Number(request.user_id),
             ...acceptedConnections.map((entry) => Number(entry.requester_id))
           ].filter(Boolean);
+          dispatchPush(participantIds, {
+            type: 'rideConfirmed',
+            title: 'Ride confirmed',
+            body: 'Everyone confirmed the ride group.',
+            url: `/request/${encodeURIComponent(request.id)}`,
+            data: { requestId: request.id, matchId: groupMatch.id }
+          });
           participantIds.forEach((participantId) => emitToUser(participantId, 'rideConfirmed', {
             matchId: groupMatch.id,
             status: 'confirmed',

@@ -155,6 +155,13 @@ function notificationDestination(payload) {
     case 'newConnectionRequest':
       return '/connection-requests';
     case 'connectionAccepted':
+      return payload.requestId
+        ? `/request/${encodeURIComponent(payload.requestId)}`
+        : '/tracking';
+    case 'connectionDeclined':
+      return payload.requestId
+        ? `/request/${encodeURIComponent(payload.requestId)}`
+        : '/connection-requests';
     case 'newMessage':
       if (payload.matchId || payload.rideRequestId || payload.chatId) {
         const chatId = payload.rideRequestId || payload.matchId || payload.chatId;
@@ -176,6 +183,7 @@ function notificationDestination(payload) {
       return payload.matchId ? `/tracking/${encodeURIComponent(payload.matchId)}` : '/tracking';
     case 'groupCreated':
     case 'groupJoined':
+    case 'groupRideBooked':
       return id ? `/group/${encodeURIComponent(id)}` : '/';
     default:
       return '/';
@@ -187,6 +195,7 @@ function notificationTitle(type) {
     connectionRequested: 'New connection request',
     newConnectionRequest: 'New connection request',
     connectionAccepted: 'Connection accepted',
+    connectionDeclined: 'Connection declined',
     newMessage: 'New message',
     compatibleRidersFound: 'Compatible riders found',
     groupFinalized: 'Your group is ready',
@@ -196,7 +205,9 @@ function notificationTitle(type) {
     rideCompletionUpdate: 'Ride update',
     paymentStatusUpdate: 'Payment update',
     groupCreated: 'New group available',
-    groupJoined: 'A rider joined your group'
+    groupJoined: 'A rider joined your group',
+    groupRideBooked: 'Group ride booked',
+    systemUpdate: 'VexRide update'
   };
   return titles[type] || 'VexRide';
 }
@@ -214,9 +225,9 @@ self.addEventListener('push', (event) => {
     ? { ...payload, ...payload.data }
     : payload;
   const type = notificationData.type || notificationData.eventType;
-  const title = payload.title || notificationTitle(type);
+  const title = payload.title || notificationData.title || notificationTitle(type);
   event.waitUntil(self.registration.showNotification(title, {
-    body: payload.body || payload.message || notificationData.message || 'There is an update to your ride.',
+    body: payload.body || payload.message || notificationData.body || notificationData.message || 'There is an update to your ride.',
     icon: '/icons/vex-192.png',
     badge: '/icons/vex-72.png',
     data: { url: notificationDestination(notificationData) }
