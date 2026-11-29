@@ -1,7 +1,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { rideController } = require('../src/controllers/rideController');
-const { setDbReady, setMemoryStore, getMemoryStore } = require('../src/utils/helpers');
+const { parseRideTime, setDbReady, setMemoryStore, getMemoryStore } = require('../src/utils/helpers');
 
 function createResponse() {
   return {
@@ -49,6 +49,17 @@ beforeEach(() => {
     groupMembers: [],
     connectionRequests: []
   });
+});
+
+test('clock-only ride times after midnight resolve to the next occurrence', () => {
+  const now = new Date(2026, 10, 29, 23, 48, 0);
+  const departure = parseRideTime('12:15 AM', now);
+
+  assert.equal(departure.getFullYear(), 2026);
+  assert.equal(departure.getMonth(), 10);
+  assert.equal(departure.getDate(), 30);
+  assert.equal(departure.getHours(), 0);
+  assert.equal(departure.getMinutes(), 15);
 });
 
 test('expires unmatched requests one hour after the requested ride time', async () => {
@@ -126,4 +137,14 @@ test('marketplace excludes expired requests and keeps active requests available'
   assert.equal(response.payload.success, true);
   assert.deepEqual(response.payload.requests.map((request) => request.id), [3]);
   assert.equal(store.rideRequests[1].status, 'cancelled');
+});
+
+test('marketplace returns an empty list for an existing inactive request', async () => {
+  getMemoryStore().rideRequests.push(createRequest(1, 1, Date.now() + 30 * 60 * 1000, { status: 'cancelled' }));
+  const response = createResponse();
+
+  await rideController.marketplace({ query: { userId: '1', requestId: '1' } }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.payload, { success: true, requests: [] });
 });
