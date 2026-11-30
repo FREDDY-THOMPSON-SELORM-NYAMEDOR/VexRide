@@ -1,4 +1,4 @@
-const { test, beforeEach } = require('node:test');
+const { test, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { rideController, setIO } = require('../src/controllers/rideController');
 const { setDbReady, setMemoryStore, getMemoryStore } = require('../src/utils/helpers');
@@ -99,6 +99,37 @@ test('riders must explicitly request and accept a connection before joining', as
   assert.equal(Boolean(store.rideRequests[1].match_id), false);
   assert.equal(store.matches.length, 0);
   assert.equal(notifications.some((event) => event.event === 'matchFound'), false);
+});
+
+test('clock-only ride searches created near midnight appear in the marketplace', async () => {
+  mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 29, 23, 48) });
+  try {
+    const firstRide = await findRide({
+      origin: 'Madina',
+      destination: 'University of Ghana',
+      time: '12:15 AM',
+      userName: 'Ari',
+      userEmail: 'ari@example.com'
+    });
+    const secondRide = await findRide({
+      origin: 'Madina',
+      destination: 'University of Ghana',
+      time: '12:15 AM',
+      userName: 'Kojo',
+      userEmail: 'kojo@example.com'
+    });
+    const response = createResponse();
+
+    await rideController.marketplace({
+      query: { userId: String(firstRide.request.userId), requestId: String(firstRide.request.id) }
+    }, response);
+
+    assert.equal(firstRide.request.status, 'pending');
+    assert.equal(secondRide.request.status, 'pending');
+    assert.deepEqual(response.payload.requests.map((request) => request.id), [secondRide.request.id]);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('riders with an active ride can send connection requests', async () => {
