@@ -17,6 +17,22 @@ function getDefaultDepartureTime() {
   return departure.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+function toDepartureTimestamp(value, now = new Date()) {
+  const match = String(value).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) throw new Error('Choose a valid departure time.');
+
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toUpperCase();
+  if (hour === 12) hour = period === 'AM' ? 0 : 12;
+  else if (period === 'PM') hour += 12;
+
+  const departure = new Date(now);
+  departure.setHours(hour, minute, 0, 0);
+  if (departure <= now) departure.setDate(departure.getDate() + 1);
+  return departure.toISOString();
+}
+
 export default function FindRideScreen({ navigation, route }) {
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
@@ -206,7 +222,7 @@ export default function FindRideScreen({ navigation, route }) {
       const data = await postJson('/findRide', {
         origin: pickup,
         destination: dropoff,
-        time: time.trim(),
+        time: toDepartureTimestamp(time.trim()),
         originLatitude: originLocation?.latitude,
         originLongitude: originLocation?.longitude,
         destinationLatitude: destinationLocation?.latitude,
