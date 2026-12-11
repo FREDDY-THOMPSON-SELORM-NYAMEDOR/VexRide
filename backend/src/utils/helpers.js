@@ -1,4 +1,5 @@
 const { User, RideRequest, Payment, GroupMember } = require('../models');
+const { col, fn, where } = require('sequelize');
 
 let memoryStore = {
   users: [],
@@ -92,7 +93,9 @@ async function findUserByEmail(userEmail) {
     const store = getMemoryStore();
     return store.users.find(u => String(u.email).toLowerCase() === String(userEmail).toLowerCase()) || null;
   }
-  return User.findOne({ where: { email: userEmail } });
+  return User.findOne({
+    where: where(fn('LOWER', col('email')), String(userEmail).toLowerCase())
+  });
 }
 
 async function findUserByPhone(phone) {
