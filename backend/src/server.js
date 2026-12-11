@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const sequelize = require('./config/database');
 const { User, RideRequest, Match, ChatMessage, Payment, Group, GroupMember, ConnectionRequest } = require('./models');
 const { setDbReady, setMemoryStore, getMemoryStore, getDbReady } = require('./utils/helpers');
+const { startUserMirrorSync } = require('./services/userMirrorSync');
 const { dispatchPush } = require('./services/pushNotifications');
 const { authenticateToken } = require('./utils/authTokens');
 
@@ -602,6 +603,8 @@ async function init() {
       pushTokens: []
     });
   }
+
+  startUserMirrorSync();
 
   const expireRequests = () => {
     expireUnmatchedRequests().catch((error) => console.error('Error expiring unmatched ride requests:', error));
