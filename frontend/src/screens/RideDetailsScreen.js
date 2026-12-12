@@ -106,13 +106,16 @@ export default function RideDetailsScreen({ navigation, route }) {
         </View>
 
         <TouchableOpacity
-          className="bg-[#00f2fe] border border-[#00f2fe]/60 p-4 rounded-2xl items-center shadow-xl active:scale-98 flex-row justify-center gap-2 mb-3"
+          className={`bg-[#00f2fe] border border-[#00f2fe]/60 p-4 rounded-2xl items-center shadow-xl flex-row justify-center gap-2 mb-3 ${
+            (!matchId && !rideRequestId) ? 'opacity-50' : 'active:scale-98'
+          }`}
           onPress={() => navigation.navigate('Chat', {
             matchId,
             rideRequestId,
             request: ride,
             counterParty: ride.user2_name || ride.user1_name
           })}
+          disabled={!matchId && !rideRequestId}
         >
           <ChatIcon size={18} color="#061426" />
           <Text className="text-[#061426] font-black text-base tracking-wide">Open Chat</Text>

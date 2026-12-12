@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
 import { getJson, postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
@@ -26,6 +26,7 @@ export default function CreateGroupScreen({ navigation, route }) {
   const [budget, setBudget] = useState('30');
   const [maxMembers, setMaxMembers] = useState('4');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [locationPickerField, setLocationPickerField] = useState(null);
   const [locationLookupLoading, setLocationLookupLoading] = useState(false);
@@ -143,8 +144,23 @@ export default function CreateGroupScreen({ navigation, route }) {
   }
 
   async function handleCreate() {
+    if (submitting) return;
+    if (!currentUser?.id) {
+      setMessage('Please sign in before creating a group ride.');
+      return;
+    }
     if (!location.trim() || !origin.trim()) {
       setMessage('Add both your destination and pickup location to continue.');
+      return;
+    }
+    const parsedBudget = Number(budget);
+    const parsedMaxMembers = Number(maxMembers);
+    if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+      setMessage('Enter a valid total group budget greater than 0.');
+      return;
+    }
+    if (!Number.isInteger(parsedMaxMembers) || parsedMaxMembers < 2) {
+      setMessage('Maximum members must be a whole number of at least 2.');
       return;
     }
     const parsedDeadline = new Date(joinDeadline);
@@ -159,18 +175,25 @@ export default function CreateGroupScreen({ navigation, route }) {
     }
 
     try {
+      setSubmitting(true);
       setMessage('Creating group...');
       await postJson('/createGroup', {
         location: location.trim(), origin: origin.trim(), scheduleDate: scheduleDate.trim(),
-        budget: Number(budget), maxMembers: Number(maxMembers), time: time.trim(),
-        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser?.id,
+        budget: parsedBudget, maxMembers: parsedMaxMembers, time: time.trim(),
+        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser.id,
         originLatitude: locationValues.origin?.latitude,
         originLongitude: locationValues.origin?.longitude,
         destinationLatitude: locationValues.destination?.latitude,
         destinationLongitude: locationValues.destination?.longitude
       });
+      setMessage('');
       navigation.navigate('BrowseGroups');
-    } catch (error) { logError('Create group', error); setMessage(friendlyError(error, 'Could not create the group. Please try again.')); }
+    } catch (error) {
+      logError('Create group', error);
+      setMessage(friendlyError(error, 'Could not create the group. Please try again.'));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const numericFields = [
@@ -387,11 +410,22 @@ export default function CreateGroupScreen({ navigation, route }) {
 
         {/* Create Button */}
         <TouchableOpacity
-          className="bg-[#ff5e36] border border-[#ff5e36]/60 p-4 rounded-2xl mt-2 items-center shadow-xl active:scale-98 flex-row justify-center gap-2"
+          className={`p-4 rounded-2xl mt-2 items-center shadow-xl flex-row justify-center gap-2 ${
+            submitting
+              ? 'bg-[#ff5e36]/50 border border-[#ff5e36]/40'
+              : 'bg-[#ff5e36] border border-[#ff5e36]/60 active:scale-98'
+          }`}
           onPress={handleCreate}
+          disabled={submitting}
         >
-          <ZapIcon size={18} color="#ffffff" />
-          <Text className="text-white font-black text-base tracking-wide">Create Group Crew</Text>
+          {submitting ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <>
+              <ZapIcon size={18} color="#ffffff" />
+              <Text className="text-white font-black text-base tracking-wide">Create Group Crew</Text>
+            </>
+          )}
         </TouchableOpacity>
 
       </View>

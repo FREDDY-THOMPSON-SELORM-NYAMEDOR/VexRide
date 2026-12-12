@@ -229,18 +229,6 @@ export default function FindRideScreen({ navigation, route }) {
 
     try {
       setLoading(true); setError('');
-      const search = {
-        origin: pickup,
-        destination: dropoff,
-        originLocation,
-        destinationLocation,
-        date: departureDate,
-        time: time.trim(),
-        active: true,
-        startedAt: Date.now()
-      };
-      await saveSearchSession(search);
-      setActiveSearch(true);
       const data = await postJson('/findRide', {
         origin: pickup,
         destination: dropoff,
@@ -259,7 +247,19 @@ export default function FindRideScreen({ navigation, route }) {
         userName: APP_USER.name,
         userEmail: APP_USER.email
       });
-      await saveSearchSession({ ...search, requestId: data.request?.id });
+      const search = {
+        origin: pickup,
+        destination: dropoff,
+        originLocation,
+        destinationLocation,
+        date: departureDate,
+        time: time.trim(),
+        active: true,
+        startedAt: Date.now(),
+        requestId: data.request?.id
+      };
+      await saveSearchSession(search);
+      setActiveSearch(true);
       navigation.navigate('DiscoverRiders', { request: data.request });
     } catch (err) { logError('Find ride', err); setError(friendlyError(err, 'Could not find a ride. Please try again.')); } finally { setLoading(false); }
   }
