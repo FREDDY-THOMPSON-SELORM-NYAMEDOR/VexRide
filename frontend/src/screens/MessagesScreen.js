@@ -5,7 +5,6 @@ import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { ChatIcon } from '../components/Icons';
 import { getJson } from '../services/api';
 import { getStoredUser } from '../services/user';
-import { onSocket } from '../services/socket';
 import { friendlyError, logError } from '../services/errorHandling';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
@@ -65,32 +64,15 @@ export default function MessagesScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
-    const refresh = (showSpinner = false) => {
-      if (showSpinner) setLoading(true);
-      loadThreads()
-        .then(() => {
-          if (active) setError('');
-        })
-        .catch((loadError) => {
-          if (active) setError(friendlyError(loadError, 'Could not load your conversations.'));
-          logError('Load message inbox', loadError);
-        })
-        .finally(() => active && setLoading(false));
-    };
-
-    refresh(true);
-    const unsubscribeFocus = navigation.addListener('focus', () => refresh(false));
-    const cleanups = [
-      onSocket('chatMessage', () => refresh(false)),
-      onSocket('connectionAccepted', () => refresh(false)),
-      onSocket('groupMatchFound', () => refresh(false))
-    ];
-    return () => {
-      active = false;
-      unsubscribeFocus();
-      cleanups.forEach((cleanup) => cleanup());
-    };
-  }, [loadThreads, navigation]);
+    setLoading(true);
+    loadThreads()
+      .catch((loadError) => {
+        if (active) setError(friendlyError(loadError, 'Could not load your conversations.'));
+        logError('Load message inbox', loadError);
+      })
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [loadThreads]);
 
   return (
     <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>

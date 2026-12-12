@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
 import { getJson, patchJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
@@ -82,17 +82,15 @@ export default function ChatScreen({ navigation, route }) {
         setParticipants(result.participants || []);
         resetUnread(chatRoomKey);
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        if (!isGroupChat && matchId) {
-          (result.messages || [])
-            .filter((message) => currentUser?.id && String(getSenderId(message)) !== String(currentUser.id) && !message.seen)
-            .forEach((message) => {
-              if (!message.id) return;
-              markMessageSeen({ matchId, messageId: message.id, userId: currentUser.id });
-              patchJson(`/messages/${message.id}/seen`, { userId: currentUser.id }).catch((error) => {
-                logError('Mark message seen', error);
-              });
+        (result.messages || [])
+          .filter((message) => currentUser?.id && String(getSenderId(message)) !== String(currentUser.id) && !message.seen)
+          .forEach((message) => {
+            if (!message.id) return;
+            markMessageSeen({ matchId, messageId: message.id, userId: currentUser.id });
+            patchJson(`/messages/${message.id}/seen`, { userId: currentUser.id }).catch((error) => {
+              logError('Mark message seen', error);
             });
-        }
+          });
       } catch (error) {
         if (active) logError('Load chat messages', error);
       }
@@ -114,7 +112,7 @@ export default function ChatScreen({ navigation, route }) {
       const isOwnMessage = String(getSenderId(incomingMessage)) === String(currentUser?.id);
       const message = { ...incomingMessage, seen: Boolean(incomingMessage.seen) };
       setMessages((previousMessages) => mergeMessages(previousMessages, [message]));
-      if (!isOwnMessage && !isGroupChat && matchId && incomingMessage.id) {
+      if (!isOwnMessage && incomingMessage.id) {
         markMessageSeen({ matchId, messageId: incomingMessage.id, userId: currentUser?.id });
         patchJson(`/messages/${incomingMessage.id}/seen`, { userId: currentUser?.id }).catch(() => {});
       }
@@ -176,12 +174,13 @@ export default function ChatScreen({ navigation, route }) {
         : message
     )));
     unseenPartnerMessages.forEach((message) => {
-      if (message.id && !isGroupChat && matchId) {
+      if (message.id) {
+        if (isGroupChat) return;
         markMessageSeen({ matchId, messageId: message.id, userId: currentUser?.id });
         patchJson(`/messages/${message.id}/seen`, { userId: currentUser?.id }).catch(() => {});
       }
     });
-    resetUnread(chatRoomKey);
+    resetUnread();
   }
 
   markVisibleMessagesSeenRef.current = markVisibleMessagesSeen;
@@ -199,19 +198,20 @@ export default function ChatScreen({ navigation, route }) {
     : matchDetails?.counterParty?.name || matchDetails?.counterParty?.user_name || counterParty?.name || counterParty?.user_name || request?.name || request?.user_name || counterParty || 'Matched rider';
 
   return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage} hideBottomNav scrollable={false}>
-      <View className="flex-1 w-full max-w-md self-center py-2 min-h-0">
-        <View className="flex-row items-center justify-between mb-4">
-          <View className="flex-1 min-w-0 mr-2">
-            <Text className="text-xl font-black text-white">Chat</Text>
-            <Text className="text-[#8eb4c6] text-xs" numberOfLines={1}>{isGroupChat ? `${participants.length || 'Group'} riders` : `Conversation with ${partnerName}`}</Text>
+    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage} hideBottomNav>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+        <View className="flex-1 w-full max-w-md self-center py-2">
+          <View className="flex-row items-center justify-between mb-4">
+            <View>
+              <Text className="text-xl font-black text-white">Chat</Text>
+              <Text className="text-[#8eb4c6] text-xs">{isGroupChat ? `${participants.length || 'Group'} riders` : `Conversation with ${partnerName}`}</Text>
+            </View>
+            <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 px-3 py-1 rounded-full">
+              <Text className="text-[#00f2fe] font-bold text-[10px] uppercase">{isGroupChat ? `Group #${rideRequestId}` : `Match #${matchId || 'N/A'}`}</Text>
+            </View>
           </View>
-          <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 px-3 py-1 rounded-full">
-            <Text className="text-[#00f2fe] font-bold text-[10px] uppercase">{isGroupChat ? `Group #${rideRequestId}` : `Match #${matchId || 'N/A'}`}</Text>
-          </View>
-        </View>
 
-        <View className="flex-1 min-h-0 rounded-3xl border border-[#00f2fe]/20 bg-[#0b172a]/95 overflow-hidden shadow-2xl">
+          <View className="max-h-[520px] flex-1 rounded-3xl border border-[#00f2fe]/20 bg-[#0b172a]/95 overflow-auto shadow-2xl">
             <View className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.03]">
               <Text className="text-white font-extrabold text-sm">{partnerName}</Text>
               <Text className="text-[#8eb4c6] text-xs mt-0.5">{isGroupChat ? 'Shared room for accepted riders' : 'Private room chat for this ride'}</Text>
@@ -274,7 +274,8 @@ export default function ChatScreen({ navigation, route }) {
               </TouchableOpacity>
             </View>
           </View>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
     </ScreenLayout>
   );
 }

@@ -53,17 +53,9 @@ export default function MapboxSurface({
     }
     const longitudes = points.map(([longitude]) => longitude);
     const latitudes = points.map(([, latitude]) => latitude);
-    const maxLon = Math.max(...longitudes);
-    const minLon = Math.min(...longitudes);
-    const maxLat = Math.max(...latitudes);
-    const minLat = Math.min(...latitudes);
-    if (maxLon === minLon && maxLat === minLat) {
-      camera.current.flyTo([minLon, minLat], 1000);
-      return;
-    }
     camera.current.fitBounds(
-      [maxLon, maxLat],
-      [minLon, minLat],
+      [Math.max(...longitudes), Math.max(...latitudes)],
+      [Math.min(...longitudes), Math.min(...latitudes)],
       [64, 48, 180, 48],
       1100
     );
