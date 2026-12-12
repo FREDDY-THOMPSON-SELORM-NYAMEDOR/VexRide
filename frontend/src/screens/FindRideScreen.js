@@ -4,41 +4,49 @@ import { getJson, postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { clearSearchSession, getSearchSession, saveSearchSession } from '../services/searchSession';
-import { SearchIcon, PinIcon, FlagIcon, ClockIcon, ZapIcon } from '../components/Icons';
+import { SearchIcon, PinIcon, FlagIcon, CalendarIcon, ClockIcon } from '../components/Icons';
 import LocationPickerMap from '../components/LocationPickerMap';
+import DateTimePickerModal from '../components/DateTimePickerModal';
 import { friendlyError, logError } from '../services/errorHandling';
 import { getCurrentLocation } from '../services/currentLocation';
+import {
+  addDays,
+  combineDateAndTime,
+  formatDateKey,
+  formatDisplayDate,
+  getDefaultDepartureDateTime
+} from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
-function getDefaultDepartureTime() {
-  const departure = new Date(Date.now() + 15 * 60 * 1000);
-  departure.setMinutes(Math.ceil(departure.getMinutes() / 15) * 15, 0, 0);
-  return departure.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+function resolveRestoredDepartureDate(savedDate, savedTime, now = new Date()) {
+  if (savedDate) return savedDate;
+  const todayKey = formatDateKey(now);
+  if (!savedTime) return getDefaultDepartureDateTime(now).date;
+  const candidate = combineDateAndTime(todayKey, savedTime);
+  if (candidate && candidate <= now) {
+    return formatDateKey(addDays(now, 1));
+  }
+  return todayKey;
 }
 
-function toDepartureTimestamp(value, now = new Date()) {
-  const match = String(value).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (!match) throw new Error('Choose a valid departure time.');
-
-  let hour = Number(match[1]);
-  const minute = Number(match[2]);
-  const period = match[3].toUpperCase();
-  if (hour === 12) hour = period === 'AM' ? 0 : 12;
-  else if (period === 'PM') hour += 12;
-
-  const departure = new Date(now);
-  departure.setHours(hour, minute, 0, 0);
-  if (departure <= now) departure.setDate(departure.getDate() + 1);
+function toDepartureTimestamp(dateKey, timeValue, now = new Date()) {
+  const departure = combineDateAndTime(dateKey, timeValue);
+  if (!departure || Number.isNaN(departure.getTime())) {
+    throw new Error('Choose a valid departure date and time.');
+  }
+  if (departure.getTime() <= now.getTime()) {
+    throw new Error('Choose a departure date and time in the future.');
+  }
   return departure.toISOString();
 }
 
 export default function FindRideScreen({ navigation, route }) {
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
-  const [time, setTime] = useState(getDefaultDepartureTime);
-  const [timeModalVisible, setTimeModalVisible] = useState(false);
-  const [draftTime, setDraftTime] = useState(getDefaultDepartureTime);
+  const [departure, setDeparture] = useState(() => getDefaultDepartureDateTime());
+  const { date: departureDate, time } = departure;
+  const [pickerTab, setPickerTab] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeSearch, setActiveSearch] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +74,12 @@ export default function FindRideScreen({ navigation, route }) {
       setDestination(savedSearch.destination || '');
       setOriginLocation(savedSearch.originLocation || null);
       setDestinationLocation(savedSearch.destinationLocation || null);
-      setTime(savedSearch.time || '');
+      const fallbackDeparture = getDefaultDepartureDateTime();
+      const restoredTime = savedSearch.time || fallbackDeparture.time;
+      setDeparture({
+        date: resolveRestoredDepartureDate(savedSearch.date, restoredTime),
+        time: restoredTime
+      });
       setActiveSearch(savedSearch.active === true);
     }
 
@@ -201,8 +214,16 @@ export default function FindRideScreen({ navigation, route }) {
       setError('Pickup and destination need to be different places.');
       return;
     }
-    if (!time.trim()) {
+    if (!departureDate || !time.trim()) {
       setError('Choose when you would like to leave.');
+      return;
+    }
+
+    let departureTimestamp;
+    try {
+      departureTimestamp = toDepartureTimestamp(departureDate, time.trim());
+    } catch (validationError) {
+      setError(validationError.message);
       return;
     }
 
@@ -213,6 +234,7 @@ export default function FindRideScreen({ navigation, route }) {
         destination: dropoff,
         originLocation,
         destinationLocation,
+        date: departureDate,
         time: time.trim(),
         active: true,
         startedAt: Date.now()
@@ -222,7 +244,7 @@ export default function FindRideScreen({ navigation, route }) {
       const data = await postJson('/findRide', {
         origin: pickup,
         destination: dropoff,
-        time: toDepartureTimestamp(time.trim()),
+        time: departureTimestamp,
         originLatitude: originLocation?.latitude,
         originLongitude: originLocation?.longitude,
         destinationLatitude: destinationLocation?.latitude,
@@ -262,20 +284,17 @@ export default function FindRideScreen({ navigation, route }) {
     }
   }
 
-  function openTimePicker() {
-    setDraftTime(time || '9:30 AM');
-    setTimeModalVisible(true);
+  const todayKey = formatDateKey(new Date());
+
+  function openSchedulePicker(tab) {
+    setPickerTab(tab);
   }
 
-  function applyTime() {
-    setTime(draftTime);
-    setTimeModalVisible(false);
+  function handleScheduleConfirm({ date, time: nextTime }) {
+    setDeparture({ date, time: nextTime });
+    setError('');
+    setPickerTab(null);
   }
-
-  const [draftHour, draftMinutes = '30', draftPeriod = 'AM'] = draftTime.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)?.slice(1) || ['9', '30', 'AM'];
-  const hourOptions = ['7', '8', '9', '10', '11', '12', '1', '2', '3', '4', '5', '6'];
-  const minuteOptions = ['00', '15', '30', '45'];
-  const periodOptions = ['AM', 'PM'];
 
   return (
     <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
@@ -401,91 +420,56 @@ export default function FindRideScreen({ navigation, route }) {
               </View>
             </Modal>
 
-          {/* Departure Time */}
+          {/* Departure Date & Time */}
           <View className="mb-5">
             <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">When would you like to go?</Text>
-            <TouchableOpacity
-              className="bg-[#061426]/70 rounded-2xl px-4 py-3.5 border border-white/[0.16] flex-row items-center gap-2.5 active:border-[#00f2fe]"
-              onPress={openTimePicker}
-              accessibilityRole="button"
-              accessibilityLabel="Choose departure time"
-            >
-              <ClockIcon size={18} color="#8eb4c6" />
-              <View className="flex-1">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Your departure time</Text>
-                <Text className="text-white font-extrabold text-sm pt-1">{time || 'Choose a time'}</Text>
-              </View>
-              <Text className="text-[#00f2fe] text-lg font-black">›</Text>
-            </TouchableOpacity>
+            <View className="flex-row gap-2.5">
+              <TouchableOpacity
+                className="flex-[1.35] bg-[#061426]/70 rounded-2xl px-3.5 py-3 border border-white/[0.16] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+                onPress={() => openSchedulePicker('date')}
+                accessibilityRole="button"
+                accessibilityLabel="Choose departure date"
+              >
+                <CalendarIcon size={17} color="#00f2fe" />
+                <View className="flex-1 min-w-0">
+                  <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Date</Text>
+                  <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
+                    {formatDisplayDate(departureDate)}
+                  </Text>
+                </View>
+                <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                className="flex-1 bg-[#061426]/70 rounded-2xl px-3.5 py-3 border border-white/[0.16] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+                onPress={() => openSchedulePicker('time')}
+                accessibilityRole="button"
+                accessibilityLabel="Choose departure time"
+              >
+                <ClockIcon size={17} color="#00f2fe" />
+                <View className="flex-1 min-w-0">
+                  <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Time</Text>
+                  <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
+                    {time || 'Choose time'}
+                  </Text>
+                </View>
+                <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <Modal
-            visible={timeModalVisible}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setTimeModalVisible(false)}
-          >
-            <View className="flex-1 bg-[#050c1a]/85 items-center justify-center px-5">
-              <View className="w-full max-w-sm bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5 shadow-2xl">
-                <View className="flex-row items-center gap-3 mb-1">
-                  <View className="w-10 h-10 rounded-2xl bg-[#00f2fe]/15 border border-[#00f2fe]/35 items-center justify-center">
-                    <ClockIcon size={19} color="#00f2fe" />
-                  </View>
-                  <View>
-                    <Text className="text-white text-lg font-black">Departure time</Text>
-                    <Text className="text-[#8eb4c6] text-xs">When would you like to leave?</Text>
-                  </View>
-                </View>
-
-                <Text className="text-[#c9e5f4] text-xs font-extrabold mt-5 mb-2">Hour</Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {hourOptions.map((hour) => (
-                    <TouchableOpacity
-                      key={hour}
-                      className={`w-11 py-2.5 rounded-xl items-center border ${draftHour === hour ? 'bg-[#00f2fe] border-[#00f2fe]' : 'bg-white/[0.05] border-white/[0.12]'}`}
-                      onPress={() => setDraftTime(`${hour}:${draftMinutes} ${draftPeriod}`)}
-                    >
-                      <Text className={`font-black text-sm ${draftHour === hour ? 'text-[#061426]' : 'text-white'}`}>{hour}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text className="text-[#c9e5f4] text-xs font-extrabold mt-4 mb-2">Minutes</Text>
-                <View className="flex-row gap-2">
-                  {minuteOptions.map((minutes) => (
-                    <TouchableOpacity
-                      key={minutes}
-                      className={`flex-1 py-2.5 rounded-xl items-center border ${draftMinutes === minutes ? 'bg-[#00f2fe] border-[#00f2fe]' : 'bg-white/[0.05] border-white/[0.12]'}`}
-                      onPress={() => setDraftTime(`${draftHour}:${minutes} ${draftPeriod}`)}
-                    >
-                      <Text className={`font-black text-sm ${draftMinutes === minutes ? 'text-[#061426]' : 'text-white'}`}>{minutes}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View className="flex-row gap-2 mt-4">
-                  {periodOptions.map((period) => (
-                    <TouchableOpacity
-                      key={period}
-                      className={`flex-1 py-2.5 rounded-xl items-center border ${draftPeriod.toUpperCase() === period ? 'bg-[#ff5e36] border-[#ff5e36]' : 'bg-white/[0.05] border-white/[0.12]'}`}
-                      onPress={() => setDraftTime(`${draftHour}:${draftMinutes} ${period}`)}
-                    >
-                      <Text className="text-white font-black text-sm">{period}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View className="flex-row gap-3 mt-5">
-                  <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.12] items-center" onPress={() => setTimeModalVisible(false)}>
-                    <Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] border border-[#ff5e36]/60 items-center" onPress={applyTime}>
-                    <Text className="text-white font-black text-sm">Apply time</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </Modal>
+          <DateTimePickerModal
+            visible={Boolean(pickerTab)}
+            mode="datetime"
+            initialTab={pickerTab || 'date'}
+            title="Departure schedule"
+            subtitle="Pick the date and time you plan to leave"
+            dateValue={departureDate}
+            timeValue={time}
+            minDate={todayKey}
+            onCancel={() => setPickerTab(null)}
+            onConfirm={handleScheduleConfirm}
+          />
 
           {/* Error Message */}
           {error ? (

@@ -6,6 +6,7 @@ import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { GroupsIcon, UsersIcon, CardIcon, CarIcon, ZapIcon, CheckIcon, LockIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import { formatDisplayDate } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_groups_bg_1784946398517.jpg');
 
@@ -103,7 +104,7 @@ export default function BrowseGroupsScreen({ navigation, route }) {
                     <View className="flex-1 mr-2">
                       <Text className="text-white text-lg font-black">{group.origin} → {group.location}</Text>
                       <Text className="text-[#8eb4c6] text-xs font-semibold mt-0.5">
-                        Date: {group.schedule_date} • Time: {group.time}
+                        {formatDisplayDate(group.schedule_date)} • {group.time}
                       </Text>
                     </View>
                     <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 px-3 py-1.5 rounded-full flex-row items-center gap-1.5">

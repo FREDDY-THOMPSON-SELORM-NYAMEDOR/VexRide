@@ -5,6 +5,7 @@ import ScreenLayout from '../components/ScreenLayout';
 import LiveLocationMap from '../components/LiveLocationMap';
 import { CheckIcon, PinIcon, FlagIcon, ClockIcon, HomeIcon, UsersIcon, ChatIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
+import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_home_bg_1784946351687.jpg');
 
@@ -45,7 +46,7 @@ export default function RideDetailsScreen({ navigation, route }) {
         ? 'cancelled'
         : 'pending';
 
-  const departureTime = ride.ride_time ? new Date(ride.ride_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'TBD';
+  const departureTime = ride.ride_time ? formatDateTimeDisplay(ride.ride_time) : 'TBD';
 
   return (
     <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>

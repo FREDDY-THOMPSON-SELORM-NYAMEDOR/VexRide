@@ -9,6 +9,7 @@ import { TrackingIcon, CheckIcon, CarIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { getChatRoomId } from '../services/chatBadge';
+import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
@@ -181,7 +182,7 @@ export default function RideTrackingScreen({ navigation, route }) {
                   </View>
                   <View className="flex-row justify-between items-center">
                     <Text className="text-[#8eb4c6] text-xs font-bold">Time:</Text>
-                    <Text className="text-[#00f2fe] font-extrabold text-xs">{ride.ride_time ? new Date(ride.ride_time).toLocaleTimeString() : 'TBD'}</Text>
+                    <Text className="text-[#00f2fe] font-extrabold text-xs">{ride.ride_time ? formatDateTimeDisplay(ride.ride_time) : 'TBD'}</Text>
                   </View>
                 </View>
 

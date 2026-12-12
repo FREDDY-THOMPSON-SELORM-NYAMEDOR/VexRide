@@ -10,6 +10,7 @@ import { clearSearchSession } from '../services/searchSession';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { friendlyError, logError } from '../services/errorHandling';
 import { startLiveLocationTracking } from '../services/liveLocation';
+import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 function locationLabel(value) {
@@ -194,7 +195,7 @@ export default function MatchResultScreen({ navigation, route }) {
             <ClockIcon size={18} color="#8eb4c6" />
             <View className="flex-1 min-w-0">
               <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Departure Time</Text>
-              <Text className="text-white text-sm font-extrabold">{time || activeRequest?.time || request?.time || '7:30 PM'}</Text>
+              <Text className="text-white text-sm font-extrabold">{formatDateTimeDisplay(time || activeRequest?.time || request?.time || '7:30 PM')}</Text>
             </View>
           </View>
         </View>
