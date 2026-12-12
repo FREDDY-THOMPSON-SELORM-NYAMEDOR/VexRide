@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, RefreshControl } from 'react-native';
 import { getJson, patchJson, postJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
@@ -7,8 +7,10 @@ import ScreenLayout from '../components/ScreenLayout';
 import LiveLocationMap from '../components/LiveLocationMap';
 import { TrackingIcon, CheckIcon, CarIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import { showAlert } from '../services/alert';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { getChatRoomId } from '../services/chatBadge';
+import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
@@ -30,43 +32,85 @@ export default function RideTrackingScreen({ navigation, route }) {
     ? completedRides.filter((ride) => String(ride.id) === String(targetMatchId))
     : completedRides;
 
-  useEffect(() => { (async () => { const user = await getStoredUser(); setCurrentUser(user); if (user) await loadRides(user.id); })() }, []);
-  useEffect(() => {
-    if (!currentUser) return;
-    const c1 = onSocket('rideConfirmed', ({ matchId }) => loadRides(currentUser.id));
-    const c4 = onSocket('rideCompletionUpdate', () => loadRides(currentUser.id));
-    const c2 = onSocket('matchLocationUpdate', () => loadRides(currentUser.id));
-    const c3 = onSocket('userLocationUpdated', () => loadRides(currentUser.id));
-    return () => { c1(); c2(); c3(); c4(); };
-  }, [currentUser]);
-
-  async function loadRides(userId) {
+  const loadRides = useCallback(async (userId) => {
+    if (!userId) {
+      setActiveRides([]);
+      setCompletedRides([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const data = await getJson(`/activeRides/${userId}`);
       setActiveRides(data.rides || []);
       setCompletedRides(data.completedRides || []);
+    } catch (e) {
+      logError('Load active rides', e);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-    catch (e) { logError('Load active rides', e); } finally { setLoading(false); setRefreshing(false); }
-  }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getStoredUser()
+      .then(async (user) => {
+        if (!active) return;
+        setCurrentUser(user);
+        if (user?.id) {
+          await loadRides(user.id);
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch((error) => {
+        logError('Load tracking user', error);
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [loadRides]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    const unsubscribeFocus = navigation.addListener('focus', () => loadRides(currentUser.id));
+    const c1 = onSocket('rideConfirmed', () => loadRides(currentUser.id));
+    const c4 = onSocket('rideCompletionUpdate', () => loadRides(currentUser.id));
+    const c2 = onSocket('matchLocationUpdate', () => loadRides(currentUser.id));
+    const c3 = onSocket('userLocationUpdated', () => loadRides(currentUser.id));
+    return () => { unsubscribeFocus(); c1(); c2(); c3(); c4(); };
+  }, [currentUser?.id, loadRides, navigation]);
 
   async function handleConfirmRide(ride) {
-    if (!currentUser) return Alert.alert('Error', 'User not found');
-    if ((ride.user1_id === currentUser.id && ride.user1_confirmed) || (ride.user2_id === currentUser.id && ride.user2_confirmed)) return Alert.alert('Already Confirmed', 'You have already confirmed this ride');
-    try { await postJson('/confirmMatch', { matchId: ride.id, userId: currentUser.id }); Alert.alert('Success', 'Ride confirmation recorded!'); await loadRides(currentUser.id); }
-    catch (error) { logError('Confirm ride', error); Alert.alert('Unable to confirm', friendlyError(error, 'Ride confirmation failed. Please try again.')); }
+    if (!currentUser?.id) return showAlert('Error', 'User not found');
+    const isUser1 = Number(ride.user1_id) === Number(currentUser.id);
+    if ((isUser1 && ride.user1_confirmed) || (!isUser1 && ride.user2_confirmed)) {
+      return showAlert('Already Confirmed', 'You have already confirmed this ride');
+    }
+    try {
+      await postJson('/confirmMatch', { matchId: ride.id, userId: currentUser.id });
+      showAlert('Success', 'Ride confirmation recorded!');
+      await loadRides(currentUser.id);
+    } catch (error) {
+      logError('Confirm ride', error);
+      showAlert('Unable to confirm', friendlyError(error, 'Ride confirmation failed. Please try again.'));
+    }
   }
 
-  async function onRefresh() { setRefreshing(true); if (currentUser) await loadRides(currentUser.id); }
+  async function onRefresh() {
+    setRefreshing(true);
+    await loadRides(currentUser?.id);
+  }
 
   async function handleLeaveGroup(ride) {
     if (!ride.groupConnectionId || !currentUser?.id) return;
     try {
       await patchJson(`/api/connections/${ride.groupConnectionId}`, { userId: currentUser.id, status: 'cancelled' });
       await loadRides(currentUser.id);
-      Alert.alert('Group left', 'You have left this ride group.');
+      showAlert('Group left', 'You have left this ride group.');
     } catch (error) {
       logError('Leave ride group', error);
-      Alert.alert('Unable to leave group', friendlyError(error, 'Could not leave this ride group.'));
+      showAlert('Unable to leave group', friendlyError(error, 'Could not leave this ride group.'));
     }
   }
 
@@ -75,10 +119,10 @@ export default function RideTrackingScreen({ navigation, route }) {
     try {
       await postJson('/confirmRideCompleted', { matchId: ride.id, userId: currentUser.id });
       await loadRides(currentUser.id);
-      Alert.alert('Completion recorded', 'The ride will move to completed rides after every rider confirms.');
+      showAlert('Completion recorded', 'The ride will move to completed rides after every rider confirms.');
     } catch (error) {
       logError('Complete ride', error);
-      Alert.alert('Unable to complete ride', friendlyError(error, 'Could not record ride completion.'));
+      showAlert('Unable to complete ride', friendlyError(error, 'Could not record ride completion.'));
     }
   }
 
@@ -149,7 +193,7 @@ export default function RideTrackingScreen({ navigation, route }) {
           )
         ) : (
           visibleActiveRides.map((ride) => {
-            const isUser1 = ride.user1_id === currentUser?.id;
+            const isUser1 = Number(ride.user1_id) === Number(currentUser?.id);
             const userConfirmed = ride.status === 'confirmed' || (isUser1 ? ride.user1_confirmed : ride.user2_confirmed);
             const completedByUser = ride.match_type === 'group'
               ? (ride.completion_confirmations || []).map(Number).includes(Number(currentUser?.id))
@@ -181,13 +225,13 @@ export default function RideTrackingScreen({ navigation, route }) {
                   </View>
                   <View className="flex-row justify-between items-center">
                     <Text className="text-[#8eb4c6] text-xs font-bold">Time:</Text>
-                    <Text className="text-[#00f2fe] font-extrabold text-xs">{ride.ride_time ? new Date(ride.ride_time).toLocaleTimeString() : 'TBD'}</Text>
+                    <Text className="text-[#00f2fe] font-extrabold text-xs">{ride.ride_time ? formatDateTimeDisplay(ride.ride_time) : 'TBD'}</Text>
                   </View>
                 </View>
 
                 <View className="mb-3">
                   <TouchableOpacity
-                    className="flex-1 bg-[#00f2fe]/10 border border-[#00f2fe]/40 py-3 rounded-2xl items-center"
+                    className="bg-[#00f2fe]/10 border border-[#00f2fe]/40 py-3 rounded-2xl items-center justify-center flex-row gap-2"
                     onPress={() => openRideDetails(ride)}
                   >
                     <Text className="text-[#00f2fe] font-black text-xs uppercase tracking-wider">View Ride Details</Text>

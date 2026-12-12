@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { getJson, postJson } from '../services/api';
 import { onSocket } from '../services/socket';
 import ScreenLayout from '../components/ScreenLayout';
@@ -8,8 +8,11 @@ import { ZapIcon, PinIcon, FlagIcon, ClockIcon, ChatIcon, CheckIcon } from '../c
 import { getStoredUser } from '../services/user';
 import { clearSearchSession } from '../services/searchSession';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
+import { getChatRoomId } from '../services/chatBadge';
 import { friendlyError, logError } from '../services/errorHandling';
+import { showAlert } from '../services/alert';
 import { startLiveLocationTracking } from '../services/liveLocation';
+import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 function locationLabel(value) {
@@ -30,14 +33,19 @@ export default function MatchResultScreen({ navigation, route }) {
     ? (request?.status === 'matched' ? 'Group confirmed' : 'Awaiting rider confirmations')
     : initialMatch ? 'Ride match' : 'No match selected');
   const [activeRequest, setActiveRequest] = useState(request);
-  const [counterParty, setCounterParty] = useState(match?.counterParty || null);
+  const counterParty = match?.counterParty || null;
   const [currentUser, setCurrentUser] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [groupConfirming, setGroupConfirming] = useState(false);
-  const [groupConfirmed, setGroupConfirmed] = useState(false);
+  const [groupConfirmed, setGroupConfirmed] = useState(request?.status === 'matched');
   const [confirmationNote, setConfirmationNote] = useState('');
+  const chatRoomId = getChatRoomId(currentMatch?.id, groupRequestId);
+
   useEffect(() => {
-    (async () => setCurrentUser(await getStoredUser()))();
+    let active = true;
+    getStoredUser().then((user) => {
+      if (active) setCurrentUser(user);
+    });
 
     const cleanRequestUpdated = onSocket('requestUpdated', (updatedRequest) => {
       if (!isGroupMatch || String(updatedRequest?._id || updatedRequest?.id) !== String(groupRequestId)) return;
@@ -48,13 +56,14 @@ export default function MatchResultScreen({ navigation, route }) {
       }
     });
     if (isGroupMatch) {
-      setStatus('Group match found');
+      setStatus(request?.status === 'matched' ? 'Group confirmed' : 'Group match found');
       clearSearchSession();
     }
     return () => {
+      active = false;
       cleanRequestUpdated();
     };
-  }, []);
+  }, [isGroupMatch, groupRequestId, request?.status]);
 
   useEffect(() => {
     if (!isGroupMatch || !currentUser?.id || activeRequest?.status !== 'matched') return undefined;
@@ -96,7 +105,7 @@ export default function MatchResultScreen({ navigation, route }) {
   async function handleConfirmRide() {
     if (!currentMatch?.id) return;
     if (!currentUser?.id) {
-      Alert.alert('Sign in required', 'Please sign in before confirming this match.');
+      showAlert('Sign in required', 'Please sign in before confirming this match.');
       return;
     }
 
@@ -113,7 +122,7 @@ export default function MatchResultScreen({ navigation, route }) {
       }
     } catch (error) {
       logError('Confirm match', error);
-      Alert.alert('Unable to confirm', friendlyError(error, 'This match could not be confirmed. Please try again.'));
+      showAlert('Unable to confirm', friendlyError(error, 'This match could not be confirmed. Please try again.'));
     } finally {
       setConfirming(false);
     }
@@ -135,7 +144,7 @@ export default function MatchResultScreen({ navigation, route }) {
       }
     } catch (error) {
       logError('Confirm group match', error);
-      Alert.alert('Unable to confirm group', friendlyError(error, 'This group could not be confirmed. Please try again.'));
+      showAlert('Unable to confirm group', friendlyError(error, 'This group could not be confirmed. Please try again.'));
     } finally {
       setGroupConfirming(false);
     }
@@ -194,7 +203,7 @@ export default function MatchResultScreen({ navigation, route }) {
             <ClockIcon size={18} color="#8eb4c6" />
             <View className="flex-1 min-w-0">
               <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Departure Time</Text>
-              <Text className="text-white text-sm font-extrabold">{time || activeRequest?.time || request?.time || '7:30 PM'}</Text>
+              <Text className="text-white text-sm font-extrabold">{formatDateTimeDisplay(time || activeRequest?.time || request?.time || '7:30 PM')}</Text>
             </View>
           </View>
         </View>
@@ -236,22 +245,22 @@ export default function MatchResultScreen({ navigation, route }) {
           disabled={!currentMatch?.id || confirming}
         >
           <CheckIcon size={18} color="#050c1a" />
-          <Text className="text-white font-black text-base tracking-wide">
+          <Text className="text-[#050c1a] font-black text-base tracking-wide">
             {confirming ? 'Confirming...' : currentMatch?.id ? 'Confirm Ride' : 'Waiting for Match...'}
           </Text>
         </TouchableOpacity>}
 
-        {!isGroupMatch ? (
-          <TouchableOpacity
-            className={`border border-[#00f2fe]/50 bg-[#00f2fe]/10 py-3.5 rounded-2xl items-center flex-row justify-center gap-2 shadow-md ${currentMatch?.id ? 'active:bg-[#00f2fe]/20' : 'opacity-50'}`}
-            onPress={() => navigation.navigate('Chat', { matchId: currentMatch?.id, request: activeRequest, counterParty })}
-            disabled={!currentMatch?.id}
-          >
-            <ChatIcon size={16} color="#00f2fe" />
-            <Text className="text-[#00f2fe] font-extrabold text-sm">Open Chat</Text>
-            <ChatUnreadBadge />
-          </TouchableOpacity>
-        ) : null}
+        <TouchableOpacity
+          className={`border border-[#00f2fe]/50 bg-[#00f2fe]/10 py-3.5 rounded-2xl items-center flex-row justify-center gap-2 shadow-md ${(isGroupMatch ? groupRequestId : currentMatch?.id) ? 'active:bg-[#00f2fe]/20' : 'opacity-50'}`}
+          onPress={() => navigation.navigate('Chat', isGroupMatch
+            ? { rideRequestId: groupRequestId, matchId: currentMatch?.id, request: activeRequest }
+            : { matchId: currentMatch?.id, request: activeRequest, counterParty })}
+          disabled={isGroupMatch ? !groupRequestId : !currentMatch?.id}
+        >
+          <ChatIcon size={16} color="#00f2fe" />
+          <Text className="text-[#00f2fe] font-extrabold text-sm">{isGroupMatch ? 'Open Group Chat' : 'Open Chat'}</Text>
+          <ChatUnreadBadge roomId={chatRoomId} />
+        </TouchableOpacity>
 
         {confirmationNote ? (
           <View className="mt-3 bg-[#050e1d] border border-white/[0.08] rounded-2xl px-4 py-3">

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
 import { getJson, postJson } from '../services/api';
 import { getStoredUser } from '../services/user';
@@ -7,6 +7,7 @@ import { onSocket } from '../services/socket';
 import { clearSearchSession } from '../services/searchSession';
 import { FlagIcon, PinIcon, SearchIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import { showAlert } from '../services/alert';
 import MarketplaceMap from '../components/MarketplaceMap';
 import { getCurrentLocation } from '../services/currentLocation';
 
@@ -23,6 +24,7 @@ function originLabel(request) {
 
 export default function DiscoverRidersScreen({ navigation, route }) {
   const [request, setRequest] = useState(route?.params?.request || null);
+  const requestRef = useRef(route?.params?.request || null);
   const [riders, setRiders] = useState([]);
   const [groups, setGroups] = useState([]);
   const [currentLocation, setCurrentLocation] = useState(null);
@@ -31,17 +33,30 @@ export default function DiscoverRidersScreen({ navigation, route }) {
   const [connectingId, setConnectingId] = useState(null);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (route?.params?.request) {
+      requestRef.current = route.params.request;
+      setRequest(route.params.request);
+    }
+  }, [route?.params?.request]);
+
   const loadMarketplace = useCallback(async () => {
     const storedUser = await getStoredUser();
-    if (!storedUser?.id) return;
+    if (!storedUser?.id) {
+      setUser(null);
+      setRiders([]);
+      setGroups([]);
+      return;
+    }
     setUser(storedUser);
-    let activeRequest = request;
+    let activeRequest = requestRef.current;
     if (!activeRequest?._id && !activeRequest?.id) {
       const requestResult = await getJson(`/api/requests?userId=${storedUser.id}`);
       activeRequest = (requestResult.requests || []).find((entry) =>
         ['pending', 'connection_requested', 'partially_grouped'].includes(entry.status)
-      );
-      if (activeRequest) setRequest(activeRequest);
+      ) || null;
+      requestRef.current = activeRequest;
+      setRequest(activeRequest);
     }
     const groupsResult = await getJson(`/browseGroups?userId=${storedUser.id}`);
     setGroups(groupsResult.groups || []);
@@ -52,7 +67,7 @@ export default function DiscoverRidersScreen({ navigation, route }) {
     }
     const result = await getJson(`/api/marketplace?userId=${storedUser.id}&requestId=${requestId}`);
     setRiders(result.requests || []);
-  }, [request?._id, request?.id]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -161,10 +176,10 @@ export default function DiscoverRidersScreen({ navigation, route }) {
             }
           });
         }
-        Alert.alert('This rider is joining another ride', message, buttons);
+        showAlert('This rider is joining another ride', message, buttons);
         return;
       }
-      Alert.alert('Connection request', friendlyError(connectError, 'Could not send the invitation.'));
+      showAlert('Connection request', friendlyError(connectError, 'Could not send the invitation.'));
       logError('Send connection request', connectError);
     } finally {
       setConnectingId(null);
@@ -189,12 +204,27 @@ export default function DiscoverRidersScreen({ navigation, route }) {
           </View>
         </View>
 
-        <View className="bg-[#0b172a]/95 border border-[#00f2fe]/30 rounded-3xl p-5 mb-5">
-          <Text className="text-[#00f2fe] text-[10px] font-black uppercase tracking-widest mb-3">My Request</Text>
-          <View className="flex-row items-center gap-3 mb-3"><PinIcon size={17} color="#00f2fe" /><Text className="text-white font-extrabold flex-1">{originLabel(request)}</Text></View>
-          <View className="flex-row items-center gap-3 mb-3"><FlagIcon size={17} color="#ff5e36" /><Text className="text-white font-extrabold flex-1">{request?.destination || 'Destination not set'}</Text></View>
-          <Text className="text-[#c9e5f4] text-sm ml-7">{formatTime(request?.time)}</Text>
-        </View>
+        {request ? (
+          <View className="bg-[#0b172a]/95 border border-[#00f2fe]/30 rounded-3xl p-5 mb-5">
+            <Text className="text-[#00f2fe] text-[10px] font-black uppercase tracking-widest mb-3">My Request</Text>
+            <View className="flex-row items-center gap-3 mb-3"><PinIcon size={17} color="#00f2fe" /><Text className="text-white font-extrabold flex-1">{originLabel(request)}</Text></View>
+            <View className="flex-row items-center gap-3 mb-3"><FlagIcon size={17} color="#ff5e36" /><Text className="text-white font-extrabold flex-1">{request.destination || 'Destination not set'}</Text></View>
+            <Text className="text-[#c9e5f4] text-sm ml-7">{formatTime(request.time)}</Text>
+          </View>
+        ) : !loading ? (
+          <View className="bg-[#0b172a]/95 border border-[#00f2fe]/25 rounded-3xl p-5 mb-5 flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text className="text-white font-black text-base">No active ride search yet</Text>
+              <Text className="text-[#8eb4c6] text-xs mt-1">Post your route to match with compatible riders going your way.</Text>
+            </View>
+            <TouchableOpacity
+              className="bg-[#00f2fe] px-4 py-2.5 rounded-xl"
+              onPress={() => navigation.navigate('FindRide')}
+            >
+              <Text className="text-[#061426] font-black text-xs">Find ride</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <View className="mb-5">
           <View className="flex-row items-end justify-between mb-3">

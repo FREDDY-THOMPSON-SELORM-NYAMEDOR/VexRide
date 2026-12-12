@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { getJson, postJson } from '../services/api';
 import { onSocket } from '../services/socket';
@@ -6,6 +6,7 @@ import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { GroupsIcon, UsersIcon, CardIcon, CarIcon, ZapIcon, CheckIcon, LockIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import { formatDateTimeDisplay, formatDisplayDate } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_groups_bg_1784946398517.jpg');
 
@@ -14,9 +15,10 @@ export default function BrowseGroupsScreen({ navigation, route }) {
   const [activity, setActivity] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
 
-  async function loadGroups() {
+  const loadGroups = useCallback(async (userId = currentUser?.id) => {
+    if (!userId) return;
     try {
-      const result = await getJson(`/browseGroups?userId=${currentUser?.id}`);
+      const result = await getJson(`/browseGroups?userId=${userId}`);
       const availableGroups = result.groups || [];
       const selectedGroupId = route?.params?.groupId;
       setGroups(selectedGroupId
@@ -24,20 +26,48 @@ export default function BrowseGroupsScreen({ navigation, route }) {
           Number(second.id === Number(selectedGroupId)) - Number(first.id === Number(selectedGroupId))
         )
         : availableGroups);
+    } catch (error) {
+      logError('Load groups', error);
+      setActivity((prev) => ['Could not load groups. Please try again.', ...prev].slice(0, 4));
     }
-    catch (error) { logError('Load groups', error); setActivity(prev => [`Could not load groups. Please try again.`, ...prev].slice(0, 4)); }
-  }
+  }, [currentUser?.id, route?.params?.groupId]);
 
-  useEffect(() => { (async () => setCurrentUser(await getStoredUser()))() }, []);
   useEffect(() => {
-    if (!currentUser) return;
-    loadGroups();
-    const c1 = onSocket('groupCreated', ({ group }) => { setGroups(prev => [group, ...prev]); setActivity(prev => [`New group created: ${group.origin} → ${group.location}`, ...prev].slice(0, 4)); });
-    const c2 = onSocket('groupJoined', ({ groupId, group }) => { if (group) setGroups(prev => prev.map(e => e.id === groupId ? group : e)); setActivity(prev => [`A rider joined group #${groupId}`, ...prev].slice(0, 4)); });
-    const c4 = onSocket('groupMemberVerified', ({ groupId }) => { setActivity(prev => [`Group member verified for group #${groupId}`, ...prev].slice(0, 4)); loadGroups(); });
-    const c3 = onSocket('groupRideBooked', ({ ride }) => setActivity(prev => [`Group ride booked: ${ride.car} in ${ride.eta}`, ...prev].slice(0, 4)));
-    return () => { c1(); c2(); c3(); };
-  }, [currentUser, route?.params?.groupId]);
+    let active = true;
+    getStoredUser().then((user) => {
+      if (active) setCurrentUser(user);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    loadGroups(currentUser.id);
+    const unsubscribeFocus = navigation.addListener('focus', () => loadGroups(currentUser.id));
+    const c1 = onSocket('groupCreated', ({ group }) => {
+      if (!group) return;
+      setGroups((prev) => [group, ...prev.filter((entry) => Number(entry.id) !== Number(group.id))]);
+      setActivity((prev) => [`New group created: ${group.origin} → ${group.location}`, ...prev].slice(0, 4));
+    });
+    const c2 = onSocket('groupJoined', ({ groupId, group }) => {
+      if (group) setGroups((prev) => prev.map((e) => (Number(e.id) === Number(groupId) ? group : e)));
+      setActivity((prev) => [`A rider joined group #${groupId}`, ...prev].slice(0, 4));
+    });
+    const c4 = onSocket('groupMemberVerified', ({ groupId }) => {
+      setActivity((prev) => [`Group member verified for group #${groupId}`, ...prev].slice(0, 4));
+      loadGroups(currentUser.id);
+    });
+    const c3 = onSocket('groupRideBooked', ({ ride }) => {
+      setActivity((prev) => [`Group ride booked: ${ride.car} in ${ride.eta}`, ...prev].slice(0, 4));
+    });
+    return () => {
+      unsubscribeFocus();
+      c1();
+      c2();
+      c3();
+      c4();
+    };
+  }, [currentUser?.id, loadGroups, navigation]);
 
   async function handleJoin(groupId) {
     try { const result = await postJson('/joinGroup', { groupId, userId: currentUser?.id }); setGroups(prev => prev.map(g => g.id === groupId ? result.group : g)); setActivity(prev => [`Joined group #${groupId}. Pay GHS${result.paymentAmount} to move out of probation.`, ...prev].slice(0, 4)); }
@@ -103,7 +133,7 @@ export default function BrowseGroupsScreen({ navigation, route }) {
                     <View className="flex-1 mr-2">
                       <Text className="text-white text-lg font-black">{group.origin} → {group.location}</Text>
                       <Text className="text-[#8eb4c6] text-xs font-semibold mt-0.5">
-                        Date: {group.schedule_date} • Time: {group.time}
+                        {formatDisplayDate(group.schedule_date)} • {group.time}
                       </Text>
                     </View>
                     <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 px-3 py-1.5 rounded-full flex-row items-center gap-1.5">
@@ -129,7 +159,7 @@ export default function BrowseGroupsScreen({ navigation, route }) {
                   </View>
 
                   <Text className="text-[#8eb4c6] text-[11px] mb-3">
-                    Join deadline: {group.join_deadline ? new Date(group.join_deadline).toLocaleString() : 'No deadline set'}
+                    Join deadline: {group.join_deadline ? formatDateTimeDisplay(group.join_deadline) : 'No deadline set'}
                   </Text>
 
                   {/* Members Section */}
