@@ -3,7 +3,6 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
 import Avatar from './Avatar';
 import MapboxSurface from './MapboxSurface';
-import { formatDisplayDate } from '../utils/dateTime';
 import {
   DEFAULT_MAP_CENTER,
   distanceInKilometers,
@@ -230,7 +229,7 @@ export default function MarketplaceMap({
         <View className="flex-1">
           <Text className="text-[#00f2fe] text-[9px] font-black uppercase tracking-widest">Community ride · {selectedGroup.memberCount || 1} riders</Text>
           <Text className="text-white text-sm font-black mt-1" numberOfLines={1}>{selectedGroup.origin} → {selectedGroup.location}</Text>
-          <Text className="text-[#9bb5c9] text-[10px] mt-1">{formatDisplayDate(selectedGroup.schedule_date)} · {selectedGroup.time}</Text>
+          <Text className="text-[#9bb5c9] text-[10px] mt-1">{selectedGroup.schedule_date} · {selectedGroup.time}</Text>
         </View>
         <TouchableOpacity className="rounded-xl bg-[#00f2fe] px-3 py-2" onPress={() => onOpenGroup?.(selectedGroup)}>
           <Text className="text-[#061426] text-[10px] font-black">VIEW GROUP</Text>

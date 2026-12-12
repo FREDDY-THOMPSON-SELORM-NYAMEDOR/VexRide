@@ -17,10 +17,10 @@ import MyRequestsScreen from '../screens/MyRequestsScreen';
 import TrackingHubScreen from '../screens/TrackingHubScreen';
 import MessagesScreen from '../screens/MessagesScreen';
 import AuthScreen from '../screens/AuthScreen';
-import { getStoredUser, onUserSessionChange } from '../services/user';
+import { getStoredUser } from '../services/user';
 import { getJson } from '../services/api';
 import { onSocket } from '../services/socket';
-import { getChatRoomId, incrementUnread, isActiveChatMatch, resetUnread, setUnreadState } from '../services/chatBadge';
+import { getChatRoomId, incrementUnread, isActiveChatMatch, setUnreadState } from '../services/chatBadge';
 import { logError } from '../services/errorHandling';
 import { clearSearchSession } from '../services/searchSession';
 import { listenForPushNotificationOpens, registerPushNotifications } from '../services/pushNotifications';
@@ -58,21 +58,9 @@ const linking = {
 };
 
 function navigateFromNotification(data) {
-  let target;
-  try {
-    const destination = typeof data?.url === 'string' ? data.url : '/';
-    target = new URL(destination, 'https://vexride.app');
-  } catch (_error) {
-    navigationRef.navigate('Home');
-    return;
-  }
-  const segments = target.pathname.split('/').filter(Boolean).map((segment) => {
-    try {
-      return decodeURIComponent(segment);
-    } catch (_error) {
-      return segment;
-    }
-  });
+  const destination = typeof data.url === 'string' ? data.url : '/';
+  const target = new URL(destination, 'https://vexride.app');
+  const segments = target.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 
   if (segments[0] === 'connection-requests') {
     navigationRef.navigate('ConnectionRequests');
@@ -141,22 +129,15 @@ export default function AppNavigator() {
       else cleanPushOpens = unsubscribe;
     }).catch((error) => logError('Listen for notification opens', error));
 
-    async function refreshUnreadForUser(user) {
-      if (!active) return;
-      if (!user?.id) {
-        resetUnread();
-        return;
-      }
+    getStoredUser().then(async (user) => {
+      if (!active || !user?.id) return;
       try {
         const result = await getJson(`/messages/unread/${user.id}`);
         if (active) setUnreadState(result.unreadCount, result.unreadByRoom);
       } catch (error) {
         logError('Load unread messages', error);
       }
-    }
-
-    getStoredUser().then(refreshUnreadForUser);
-    const cleanSession = onUserSessionChange(refreshUnreadForUser);
+    });
 
     const cleanMessage = onSocket('chatMessage', (message) => {
       getStoredUser().then((user) => {
@@ -198,7 +179,6 @@ export default function AppNavigator() {
     return () => {
       active = false;
       disposed = true;
-      cleanSession();
       cleanMessage();
       cleanConnectionRequest();
       cleanAccepted();
