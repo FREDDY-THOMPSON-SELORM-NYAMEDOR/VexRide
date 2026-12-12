@@ -19,7 +19,7 @@ export default function LogoutConfirm({ onLogout, loading = false, children, ren
         </TouchableOpacity>
       )}
 
-      <Modal transparent visible={visible} animationType="fade">
+      <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <View className="flex-1 bg-black/80 justify-center items-center p-6 backdrop-blur-sm">
           <View className="bg-[#0b172a] w-full max-w-sm rounded-3xl p-6 border border-[#00f2fe]/30 shadow-2xl">
             <View className="flex-row items-center gap-3 mb-3">

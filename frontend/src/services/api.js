@@ -1,13 +1,25 @@
+const FALLBACK_API_BASE_URL = 'https://vexride.onrender.com';
 
-const defaultApiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+const rawBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL || FALLBACK_API_BASE_URL;
+export const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
 
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || defaultApiBaseUrl;
+async function parseResponseBody(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch (_error) {
+    return { success: false, message: response.ok ? 'Unexpected server response.' : `Server error (${response.status}).` };
+  }
+}
 
 async function requestJson(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, options);
-  const data = await response.json();
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const response = await fetch(`${API_BASE_URL}${normalizedPath}`, options);
+  const data = await parseResponseBody(response);
   if (!response.ok || !data.success) {
-    const error = new Error(data.message || 'Request failed');
+    const error = new Error(data.message || `Request failed (${response.status})`);
+    error.status = response.status;
     error.code = data.code;
     error.activeRide = data.activeRide;
     throw error;

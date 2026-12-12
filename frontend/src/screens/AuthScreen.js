@@ -20,12 +20,22 @@ export default function AuthScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setMessage('');
+  }
+
   async function handleSubmit() {
     try {
       setLoading(true);
       setMessage('');
+      const trimmedName = name.trim();
+      const trimmedEmail = email.trim();
+      const trimmedPhone = phone.trim();
       const endpoint = mode === 'signup' ? '/auth/signup' : '/auth/login';
-      const body = mode === 'signup' ? { name, email, phone, password } : { email, password };
+      const body = mode === 'signup'
+        ? { name: trimmedName, email: trimmedEmail, phone: trimmedPhone, password }
+        : { email: trimmedEmail, password };
       if (mode === 'signup') {
         if (!password || password.length < 6) throw new Error('Password must be at least 6 characters');
         if (password !== confirmPassword) throw new Error('Passwords do not match');
@@ -77,13 +87,13 @@ export default function AuthScreen({ navigation, route }) {
           <View className="flex-row bg-[#050e1d] p-1.5 rounded-2xl border border-white/[0.08] mb-6">
             <TouchableOpacity
               className={`flex-1 py-2.5 rounded-xl items-center ${mode === 'signup' ? 'bg-[#00f2fe] shadow-md' : ''}`}
-              onPress={() => setMode('signup')}
+              onPress={() => switchMode('signup')}
             >
               <Text className={`font-black text-xs ${mode === 'signup' ? 'text-[#050c1a]' : 'text-[#8eb4c6]'}`}>Sign Up</Text>
             </TouchableOpacity>
             <TouchableOpacity
               className={`flex-1 py-2.5 rounded-xl items-center ${mode === 'login' ? 'bg-[#00f2fe] shadow-md' : ''}`}
-              onPress={() => setMode('login')}
+              onPress={() => switchMode('login')}
             >
               <Text className={`font-black text-xs ${mode === 'login' ? 'text-[#050c1a]' : 'text-[#8eb4c6]'}`}>Log In</Text>
             </TouchableOpacity>
@@ -159,6 +169,11 @@ export default function AuthScreen({ navigation, route }) {
                   <View className="h-1.5 w-full bg-white/[0.1] rounded-full overflow-hidden">
                     <View className={`h-full ${strengthInfo.width} ${strengthInfo.bgColor}`} />
                   </View>
+                  {password.length < 6 ? (
+                    <Text className="text-[#ff8c73] text-[10px] font-bold mt-1">Password must be at least 6 characters.</Text>
+                  ) : confirmPassword && password !== confirmPassword ? (
+                    <Text className="text-[#ff8c73] text-[10px] font-bold mt-1">Passwords do not match.</Text>
+                  ) : null}
                 </View>
               ) : null}
             </>
@@ -225,7 +240,7 @@ export default function AuthScreen({ navigation, route }) {
           </TouchableOpacity>
 
           {/* Toggle Mode Footer */}
-          <TouchableOpacity className="mt-5 items-center" onPress={() => setMode(mode === 'signup' ? 'login' : 'signup')}>
+          <TouchableOpacity className="mt-5 items-center" onPress={() => switchMode(mode === 'signup' ? 'login' : 'signup')}>
             <Text className="text-[#00f2fe] font-extrabold text-xs">
               {mode === 'signup' ? 'Already have an account? Log In' : 'Need an account? Sign Up'}
             </Text>
@@ -250,6 +265,7 @@ function passwordStrength(pw) {
 }
 
 function canSubmit(mode, name, email, password, confirm) {
-  if (mode === 'login') return email && password;
-  return name && email && password && confirm && password === confirm && password.length >= 6;
+  const hasEmail = Boolean(email.trim());
+  if (mode === 'login') return hasEmail && Boolean(password);
+  return Boolean(name.trim()) && hasEmail && Boolean(password) && Boolean(confirm) && password === confirm && password.length >= 6;
 }

@@ -1,83 +1,78 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
 import { getJson, postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { GroupsIcon, PinIcon, FlagIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
 import LocationPickerMap from '../components/LocationPickerMap';
+import DateTimePickerModal from '../components/DateTimePickerModal';
+import {
+  compareDateKeys,
+  formatDateKey,
+  formatDisplayDate,
+  getDefaultGroupSchedule,
+  joinLocalDateTime,
+  splitLocalDateTime
+} from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_groups_bg_1784946398517.jpg');
 
 export default function CreateGroupScreen({ navigation, route }) {
   const [location, setLocation] = useState('Aqua Safari');
   const [origin, setOrigin] = useState('Madina');
-  const [scheduleDate, setScheduleDate] = useState('2026-07-20');
-  const [time, setTime] = useState('7:00 PM');
-  const [joinDeadline, setJoinDeadline] = useState('2026-07-19T18:00');
+  const [schedule, setSchedule] = useState(() => getDefaultGroupSchedule());
+  const { scheduleDate, time, joinDeadline } = schedule;
   const [budget, setBudget] = useState('30');
   const [maxMembers, setMaxMembers] = useState('4');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [locationPickerField, setLocationPickerField] = useState(null);
   const [locationLookupLoading, setLocationLookupLoading] = useState(false);
   const [locationValues, setLocationValues] = useState({ destination: null, origin: null });
   const [activeLocationField, setActiveLocationField] = useState(null);
   const [locationSuggestions, setLocationSuggestions] = useState([]);
-  const [pickerField, setPickerField] = useState(null);
-  const [pickerMode, setPickerMode] = useState(null);
-  const [draftDate, setDraftDate] = useState(scheduleDate);
-  const [draftTime, setDraftTime] = useState(time);
+  const [pickerState, setPickerState] = useState(null);
 
-  const hourOptions = ['7', '8', '9', '10', '11', '12', '1', '2', '3', '4', '5', '6'];
-  const minuteOptions = ['00', '15', '30', '45'];
-  const periodOptions = ['AM', 'PM'];
-  const dateOptions = Array.from({ length: 14 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() + index + 1);
-    return date.toISOString().slice(0, 10);
-  });
+  const todayKey = formatDateKey(new Date());
+  const deadlineParts = splitLocalDateTime(joinDeadline, scheduleDate, '6:00 PM');
 
   useEffect(() => { (async () => setCurrentUser(await getStoredUser()))() }, []);
 
-  function openDatePicker(field) {
-    setPickerField(field);
-    setPickerMode('date');
-    setDraftDate(field === 'scheduleDate' ? scheduleDate : joinDeadline.slice(0, 10));
+  function openPicker(field, mode, initialTab = 'date') {
+    setPickerState({ field, mode, initialTab });
   }
 
-  function openTimePicker(field) {
-    setPickerField(field);
-    setPickerMode('time');
-    setDraftTime(field === 'time' ? time : from24Hour(joinDeadline.slice(11, 16)));
+  function closePicker() {
+    setPickerState(null);
   }
 
-  function applyPicker() {
-    if (pickerMode === 'date') {
-      if (pickerField === 'scheduleDate') setScheduleDate(draftDate);
-      if (pickerField === 'joinDeadline') setJoinDeadline(`${draftDate}T${to24Hour(draftTime)}`);
-    }
-    if (pickerMode === 'time') {
-      if (pickerField === 'time') setTime(draftTime);
-      if (pickerField === 'joinDeadline') setJoinDeadline(`${joinDeadline.slice(0, 10)}T${to24Hour(draftTime)}`);
-    }
-    setPickerField(null);
-    setPickerMode(null);
-  }
+  function handlePickerConfirm({ date, time: pickedTime }) {
+    if (!pickerState) return;
+    const { field } = pickerState;
 
-  function to24Hour(value) {
-    const match = value.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (!match) return '18:00';
-    let hour = Number(match[1]);
-    if (match[3].toUpperCase() === 'PM' && hour !== 12) hour += 12;
-    if (match[3].toUpperCase() === 'AM' && hour === 12) hour = 0;
-    return `${String(hour).padStart(2, '0')}:${match[2]}`;
-  }
+    setSchedule((previous) => {
+      if (field === 'scheduleDate') {
+        const prevDeadline = splitLocalDateTime(previous.joinDeadline, date, '6:00 PM');
+        const nextDeadlineDate = compareDateKeys(prevDeadline.date, date) > 0 ? date : prevDeadline.date;
+        return {
+          ...previous,
+          scheduleDate: date,
+          joinDeadline: joinLocalDateTime(nextDeadlineDate, prevDeadline.time)
+        };
+      }
+      if (field === 'time') {
+        return { ...previous, time: pickedTime };
+      }
+      if (field === 'joinDeadline') {
+        return { ...previous, joinDeadline: joinLocalDateTime(date, pickedTime) };
+      }
+      return previous;
+    });
 
-  function from24Hour(value) {
-    const [rawHour, minutes] = value.split(':');
-    const hour = Number(rawHour);
-    return `${hour % 12 || 12}:${minutes} ${hour >= 12 ? 'PM' : 'AM'}`;
+    setMessage('');
+    setPickerState(null);
   }
 
   const activeLocationValue = activeLocationField === 'destination' ? location : origin;
@@ -149,29 +144,89 @@ export default function CreateGroupScreen({ navigation, route }) {
   }
 
   async function handleCreate() {
+    if (submitting) return;
+    if (!currentUser?.id) {
+      setMessage('Please sign in before creating a group ride.');
+      return;
+    }
+    if (!location.trim() || !origin.trim()) {
+      setMessage('Add both your destination and pickup location to continue.');
+      return;
+    }
+    const parsedBudget = Number(budget);
+    const parsedMaxMembers = Number(maxMembers);
+    if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+      setMessage('Enter a valid total group budget greater than 0.');
+      return;
+    }
+    if (!Number.isInteger(parsedMaxMembers) || parsedMaxMembers < 2) {
+      setMessage('Maximum members must be a whole number of at least 2.');
+      return;
+    }
+    const parsedDeadline = new Date(joinDeadline);
+    const scheduleEnd = new Date(`${scheduleDate}T23:59:59`);
+    if (Number.isNaN(parsedDeadline.getTime()) || parsedDeadline.getTime() > scheduleEnd.getTime()) {
+      setMessage('Join deadline must be on or before the schedule date.');
+      return;
+    }
+    if (parsedDeadline.getTime() <= Date.now()) {
+      setMessage('Join deadline must be in the future so riders can join.');
+      return;
+    }
+
     try {
+      setSubmitting(true);
       setMessage('Creating group...');
       await postJson('/createGroup', {
         location: location.trim(), origin: origin.trim(), scheduleDate: scheduleDate.trim(),
-        budget: Number(budget), maxMembers: Number(maxMembers), time: time.trim(),
-        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser?.id,
+        budget: parsedBudget, maxMembers: parsedMaxMembers, time: time.trim(),
+        joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser.id,
         originLatitude: locationValues.origin?.latitude,
         originLongitude: locationValues.origin?.longitude,
         destinationLatitude: locationValues.destination?.latitude,
         destinationLongitude: locationValues.destination?.longitude
       });
+      setMessage('');
       navigation.navigate('BrowseGroups');
-    } catch (error) { logError('Create group', error); setMessage(friendlyError(error, 'Could not create the group. Please try again.')); }
+    } catch (error) {
+      logError('Create group', error);
+      setMessage(friendlyError(error, 'Could not create the group. Please try again.'));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const numericFields = [
     ['Total Group Budget (GHS)', budget, setBudget, 'Total budget', WalletIcon],
     ['Maximum Members', maxMembers, setMaxMembers, 'Max riders allowed', UsersIcon],
   ];
-  const draftTimeParts = draftTime.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)?.slice(1) || ['7', '00', 'PM'];
-  const draftHour = draftTimeParts[0];
-  const draftMinutes = draftTimeParts[1];
-  const draftPeriod = draftTimeParts[2].toUpperCase();
+
+  const activePickerConfig = pickerState ? {
+    scheduleDate: {
+      title: 'Schedule date',
+      subtitle: 'Pick the day your group will travel',
+      dateValue: scheduleDate,
+      timeValue: time,
+      minDate: todayKey,
+      maxDate: undefined
+    },
+    time: {
+      title: 'Departure time',
+      subtitle: 'When will your group leave?',
+      dateValue: scheduleDate,
+      timeValue: time,
+      minDate: todayKey,
+      maxDate: undefined
+    },
+    joinDeadline: {
+      title: 'Join deadline',
+      subtitle: `Last chance to join (on or before ${formatDisplayDate(scheduleDate)})`,
+      dateValue: deadlineParts.date,
+      timeValue: deadlineParts.time,
+      minDate: todayKey,
+      maxDate: scheduleDate
+    }
+  }[pickerState.field] : null;
 
   return (
     <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
@@ -226,25 +281,79 @@ export default function CreateGroupScreen({ navigation, route }) {
         ))}
 
         {/* Date and time selectors */}
-        {[
-          ['Schedule Date', scheduleDate, 'scheduleDate', CalendarIcon, openDatePicker],
-          ['Departure Time', time, 'time', ClockIcon, openTimePicker],
-          ['Join Deadline', `${joinDeadline.slice(0, 10)} ${from24Hour(joinDeadline.slice(11, 16))}`, 'joinDeadline', ClockIcon, openDatePicker],
-        ].map(([label, value, field, FieldIcon, openPicker]) => (
-          <View key={label} className="mb-4">
-            <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">{label}</Text>
-            <TouchableOpacity className="bg-white/[0.06] rounded-2xl px-4 py-3.5 border border-white/[0.12] flex-row items-center gap-2.5" onPress={() => openPicker(field)}>
-              <FieldIcon size={16} color="#8eb4c6" />
-              <Text className="flex-1 text-white font-bold text-sm">{value}</Text>
-              <Text className="text-[#00f2fe] text-lg font-black">›</Text>
+        <View className="mb-4">
+          <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">Trip Schedule</Text>
+          <View className="flex-row gap-2.5">
+            <TouchableOpacity
+              className="flex-[1.3] bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              onPress={() => openPicker('scheduleDate', 'date', 'date')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose schedule date"
+            >
+              <CalendarIcon size={16} color="#00f2fe" />
+              <View className="flex-1 min-w-0">
+                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Date</Text>
+                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                  {formatDisplayDate(scheduleDate)}
+                </Text>
+              </View>
+              <Text className="text-[#00f2fe] text-base font-black">›</Text>
             </TouchableOpacity>
-            {field === 'joinDeadline' ? (
-              <TouchableOpacity className="mt-1 self-start" onPress={() => openTimePicker(field)}>
-                <Text className="text-[#00f2fe] text-[10px] font-black">Choose deadline time</Text>
-              </TouchableOpacity>
-            ) : null}
+
+            <TouchableOpacity
+              className="flex-1 bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              onPress={() => openPicker('time', 'time', 'time')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose departure time"
+            >
+              <ClockIcon size={16} color="#00f2fe" />
+              <View className="flex-1 min-w-0">
+                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Time</Text>
+                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                  {time}
+                </Text>
+              </View>
+              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+            </TouchableOpacity>
           </View>
-        ))}
+        </View>
+
+        <View className="mb-4">
+          <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">Join Deadline</Text>
+          <View className="flex-row gap-2.5">
+            <TouchableOpacity
+              className="flex-[1.3] bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              onPress={() => openPicker('joinDeadline', 'datetime', 'date')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose join deadline date"
+            >
+              <CalendarIcon size={16} color="#ff5e36" />
+              <View className="flex-1 min-w-0">
+                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Cutoff Date</Text>
+                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                  {formatDisplayDate(deadlineParts.date)}
+                </Text>
+              </View>
+              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              className="flex-1 bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              onPress={() => openPicker('joinDeadline', 'datetime', 'time')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose join deadline time"
+            >
+              <ClockIcon size={16} color="#ff5e36" />
+              <View className="flex-1 min-w-0">
+                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Cutoff Time</Text>
+                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                  {deadlineParts.time}
+                </Text>
+              </View>
+              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         {numericFields.map(([label, val, setter, ph, FieldIcon]) => (
           <View key={label} className="mb-4">
@@ -271,25 +380,19 @@ export default function CreateGroupScreen({ navigation, route }) {
           </View>
         </Modal>
 
-        <Modal visible={Boolean(pickerField)} transparent animationType="fade" onRequestClose={() => setPickerField(null)}>
-          <View className="flex-1 bg-[#050c1a]/85 items-center justify-center px-5">
-            <View className="w-full max-w-sm bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5">
-              <Text className="text-white text-lg font-black mb-4">Choose {pickerMode === 'date' ? 'date' : 'time'}</Text>
-              {pickerMode === 'date' ? (
-                <View className="flex-row flex-wrap gap-2">
-                  {dateOptions.map((date) => <TouchableOpacity key={date} className={`w-[31%] py-3 rounded-xl items-center border ${draftDate === date ? 'bg-[#00f2fe] border-[#00f2fe]' : 'bg-white/[0.05] border-white/[0.12]'}`} onPress={() => setDraftDate(date)}><Text className={`font-black text-xs ${draftDate === date ? 'text-[#061426]' : 'text-white'}`}>{date}</Text></TouchableOpacity>)}
-                </View>
-              ) : (
-                <>
-                  <View className="flex-row flex-wrap gap-2">{hourOptions.map((hour) => <TouchableOpacity key={hour} className={`w-11 py-2.5 rounded-xl items-center border ${draftHour === hour ? 'bg-[#00f2fe] border-[#00f2fe]' : 'bg-white/[0.05] border-white/[0.12]'}`} onPress={() => setDraftTime(`${hour}:${draftMinutes} ${draftPeriod}`)}><Text className={`font-black text-sm ${draftHour === hour ? 'text-[#061426]' : 'text-white'}`}>{hour}</Text></TouchableOpacity>)}</View>
-                  <View className="flex-row gap-2 mt-4">{minuteOptions.map((minutes) => <TouchableOpacity key={minutes} className={`flex-1 py-2.5 rounded-xl items-center border ${draftMinutes === minutes ? 'bg-[#00f2fe] border-[#00f2fe]' : 'bg-white/[0.05] border-white/[0.12]'}`} onPress={() => setDraftTime(`${draftHour}:${minutes} ${draftPeriod}`)}><Text className="text-white font-black text-sm">{minutes}</Text></TouchableOpacity>)}</View>
-                  <View className="flex-row gap-2 mt-4">{periodOptions.map((period) => <TouchableOpacity key={period} className={`flex-1 py-2.5 rounded-xl items-center border ${draftPeriod === period ? 'bg-[#ff5e36] border-[#ff5e36]' : 'bg-white/[0.05] border-white/[0.12]'}`} onPress={() => setDraftTime(`${draftHour}:${draftMinutes} ${period}`)}><Text className="text-white font-black text-sm">{period}</Text></TouchableOpacity>)}</View>
-                </>
-              )}
-              <View className="flex-row gap-3 mt-5"><TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] items-center" onPress={() => setPickerField(null)}><Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text></TouchableOpacity><TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] items-center" onPress={applyPicker}><Text className="text-white font-black text-sm">Apply</Text></TouchableOpacity></View>
-            </View>
-          </View>
-        </Modal>
+        <DateTimePickerModal
+          visible={Boolean(pickerState)}
+          mode={pickerState?.mode || 'date'}
+          initialTab={pickerState?.initialTab || 'date'}
+          title={activePickerConfig?.title}
+          subtitle={activePickerConfig?.subtitle}
+          dateValue={activePickerConfig?.dateValue}
+          timeValue={activePickerConfig?.timeValue}
+          minDate={activePickerConfig?.minDate}
+          maxDate={activePickerConfig?.maxDate}
+          onCancel={closePicker}
+          onConfirm={handlePickerConfirm}
+        />
 
         {/* Split Info Badge */}
         <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 p-3 rounded-2xl mb-4 flex-row items-center gap-2">
@@ -307,11 +410,22 @@ export default function CreateGroupScreen({ navigation, route }) {
 
         {/* Create Button */}
         <TouchableOpacity
-          className="bg-[#ff5e36] border border-[#ff5e36]/60 p-4 rounded-2xl mt-2 items-center shadow-xl active:scale-98 flex-row justify-center gap-2"
+          className={`p-4 rounded-2xl mt-2 items-center shadow-xl flex-row justify-center gap-2 ${
+            submitting
+              ? 'bg-[#ff5e36]/50 border border-[#ff5e36]/40'
+              : 'bg-[#ff5e36] border border-[#ff5e36]/60 active:scale-98'
+          }`}
           onPress={handleCreate}
+          disabled={submitting}
         >
-          <ZapIcon size={18} color="#ffffff" />
-          <Text className="text-white font-black text-base tracking-wide">Create Group Crew</Text>
+          {submitting ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <>
+              <ZapIcon size={18} color="#ffffff" />
+              <Text className="text-white font-black text-base tracking-wide">Create Group Crew</Text>
+            </>
+          )}
         </TouchableOpacity>
 
       </View>
