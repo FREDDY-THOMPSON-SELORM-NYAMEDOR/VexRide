@@ -23,28 +23,18 @@ export default function PaymentScreen({ navigation, route }) {
   const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(() => {
-    let active = true;
-    getStoredUser().then((user) => {
-      if (active) setCurrentUser(user);
-    });
+    (async () => setCurrentUser(await getStoredUser()))();
     const clean1 = onSocket('paymentStatus', ({ status }) => setStatusMessage(`Payment update: ${status}`));
     const cleanGroup = onSocket('groupPaymentStatus', ({ status }) => setStatusMessage(`Group payment update: ${status}`));
     const cleanVerified = onSocket('groupMemberVerified', () => setStatusMessage('Group membership verified.'));
-    return () => { active = false; clean1(); cleanGroup(); cleanVerified(); };
-  }, []);
+    return () => { clean1(); cleanGroup(); cleanVerified(); };
+  }, [navigation]);
 
   async function handlePaystack() {
-    if (!currentUser?.id) {
-      setStatusMessage('Please sign in to start a payment.');
-      return;
-    }
     try {
       setLoading(true); setStatusMessage('Initializing payment...');
-      const payload = paymentType === 'group' ? { groupId, groupMemberId, userId: currentUser.id, amount } : { matchId, userId: currentUser.id, amount };
+      const payload = paymentType === 'group' ? { groupId, groupMemberId, userId: currentUser?.id, amount } : { matchId, userId: currentUser?.id, amount };
       const data = await postJson('/processPayment', payload);
-      if (!data.authorizationUrl) {
-        throw new Error('Payment checkout link was not returned.');
-      }
       setReference(data.reference); setPaymentUrl(data.authorizationUrl); setStatusMessage('Opening Paystack checkout...'); await Linking.openURL(data.authorizationUrl);
     } catch (err) { logError('Initialize payment', err); setStatusMessage(friendlyError(err, 'Payment could not be started. Please try again.')); } finally { setLoading(false); }
   }

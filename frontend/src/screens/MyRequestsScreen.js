@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { getJson, patchJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
 import ScreenLayout from '../components/ScreenLayout';
 import { ClockIcon, FlagIcon, PinIcon, SearchIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
-import { showAlert } from '../services/alert';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { getChatRoomId } from '../services/chatBadge';
 
@@ -43,10 +42,6 @@ function originLabel(request) {
     .join(', ') || 'Current area';
 }
 
-function getRequestId(request) {
-  return request?._id ?? request?.id ?? null;
-}
-
 export default function MyRequestsScreen({ navigation, route }) {
   const [requests, setRequests] = useState([]);
   const [joinedRides, setJoinedRides] = useState([]);
@@ -75,26 +70,13 @@ export default function MyRequestsScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
-    const refresh = (showSpinner = false) => {
-      if (showSpinner) setLoading(true);
-      loadRequests()
-        .then(() => {
-          if (active) setError('');
-        })
-        .catch((requestError) => {
-          if (active) setError(friendlyError(requestError, 'Could not load your requests.'));
-          logError('Load requests', requestError);
-        })
-        .finally(() => active && setLoading(false));
-    };
-
-    refresh(true);
-    const unsubscribeFocus = navigation.addListener('focus', () => refresh(false));
-    return () => {
-      active = false;
-      unsubscribeFocus();
-    };
-  }, [loadRequests, navigation]);
+    setLoading(true);
+    loadRequests().catch((requestError) => {
+      if (active) setError(friendlyError(requestError, 'Could not load your requests.'));
+      logError('Load requests', requestError);
+    }).finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [loadRequests]);
 
   useEffect(() => {
     const requestId = route?.params?.requestId;
@@ -116,8 +98,7 @@ export default function MyRequestsScreen({ navigation, route }) {
         : connection));
     });
     const cleanCreated = onSocket('requestCreated', (created) => {
-      const createdId = getRequestId(created);
-      setRequests((current) => current.some((request) => Number(getRequestId(request)) === Number(createdId))
+      setRequests((current) => current.some((request) => Number(request._id) === Number(created._id))
         ? current
         : [created, ...current]);
     });
@@ -135,17 +116,14 @@ export default function MyRequestsScreen({ navigation, route }) {
   const visibleJoinedRides = joinedRides.filter((connection) => activeStatuses.includes(connection.rideRequest?.status));
 
   async function updateStatus(status) {
-    const selectedId = getRequestId(selectedRequest);
-    if (!selectedId || !currentUser?.id) return;
+    if (!selectedRequest || !currentUser?.id) return;
     try {
-      setUpdatingId(selectedId);
-      const result = await patchJson(`/api/requests/${selectedId}`, { status, userId: currentUser.id });
-      setRequests((current) => current.map((request) => (
-        Number(getRequestId(request)) === Number(selectedId) ? result.request : request
-      )));
+      setUpdatingId(selectedRequest._id);
+      const result = await patchJson(`/api/requests/${selectedRequest._id}`, { status, userId: currentUser.id });
+      setRequests((current) => current.map((request) => Number(request._id) === Number(selectedRequest._id) ? result.request : request));
       setSelectedRequest(null);
     } catch (requestError) {
-      showAlert('Request update failed', friendlyError(requestError, 'Please try again.'));
+      Alert.alert('Request update failed', friendlyError(requestError, 'Please try again.'));
       logError('Update request status', requestError);
     } finally {
       setUpdatingId(null);
@@ -158,9 +136,9 @@ export default function MyRequestsScreen({ navigation, route }) {
       setUpdatingId(connection.id);
       await patchJson(`/api/connections/${connection.id}`, { userId: currentUser.id, status: 'cancelled' });
       setJoinedRides((current) => current.filter((entry) => Number(entry.id) !== Number(connection.id)));
-      showAlert('Ride group left', 'You have been removed from this ride group and can join another one.');
+      Alert.alert('Ride group left', 'You have been removed from this ride group and can join another one.');
     } catch (requestError) {
-      showAlert('Leave group failed', friendlyError(requestError, 'Could not leave this group right now.'));
+      Alert.alert('Leave group failed', friendlyError(requestError, 'Could not leave this group right now.'));
       logError('Leave joined ride', requestError);
     } finally {
       setUpdatingId(null);
@@ -193,10 +171,9 @@ export default function MyRequestsScreen({ navigation, route }) {
         ) : null}
 
         {visibleRequests.map((request) => {
-          const requestId = getRequestId(request);
           const color = statusColor(request.status);
           return (
-            <TouchableOpacity key={String(requestId)} onPress={() => setSelectedRequest(request)} className="bg-[#0b172a]/95 rounded-2xl p-4 mb-3 border border-white/[0.1]">
+            <TouchableOpacity key={request._id} onPress={() => setSelectedRequest(request)} className="bg-[#0b172a]/95 rounded-2xl p-4 mb-3 border border-white/[0.1]">
               <View className="flex-row items-center justify-between gap-3">
                 <View className="flex-1">
                   <Text className="text-white font-black text-sm" numberOfLines={1}>{originLabel(request)} to {request.destination}</Text>
@@ -205,7 +182,7 @@ export default function MyRequestsScreen({ navigation, route }) {
                 <View style={{ backgroundColor: `${color}25`, borderColor: `${color}80` }} className="px-3 py-1.5 rounded-full border">
                   <Text style={{ color }} className="font-black text-[10px]">{statusLabel(request.status)}</Text>
                 </View>
-                <ChatUnreadBadge roomId={getChatRoomId(request.matchId, requestId)} />
+                <ChatUnreadBadge roomId={getChatRoomId(request.matchId, request._id)} />
               </View>
             </TouchableOpacity>
           );
@@ -239,25 +216,17 @@ export default function MyRequestsScreen({ navigation, route }) {
               </View>
             ) : null}
             {['partially_grouped', 'grouped'].includes(selectedRequest.status) ? (
-              <View className="mt-5 gap-3">
+              <View className="mt-5 space-y-3">
                 <TouchableOpacity
                   className="bg-[#00f2fe] rounded-2xl py-3.5 items-center"
-                  onPress={() => {
-                    const selectedId = getRequestId(selectedRequest);
-                    setSelectedRequest(null);
-                    navigation.navigate('Chat', { rideRequestId: selectedId, request: selectedRequest });
-                  }}
+                  onPress={() => { setSelectedRequest(null); navigation.navigate('Chat', { rideRequestId: selectedRequest._id, request: selectedRequest }); }}
                 >
                   <Text className="text-[#061426] font-black">Open group chat</Text>
                 </TouchableOpacity>
                 {selectedRequest.status === 'grouped' ? (
                   <TouchableOpacity
                     className="bg-white/[0.08] border border-white/[0.15] rounded-2xl py-3.5 items-center"
-                    onPress={() => {
-                      const selectedId = getRequestId(selectedRequest);
-                      setSelectedRequest(null);
-                      navigation.navigate('MatchResult', { groupRequestId: selectedId, matchId: selectedRequest.matchId, request: selectedRequest });
-                    }}
+                    onPress={() => { setSelectedRequest(null); navigation.navigate('MatchResult', { groupRequestId: selectedRequest._id, matchId: selectedRequest.matchId, request: selectedRequest }); }}
                   >
                     <Text className="text-white font-black">Coordinate group</Text>
                   </TouchableOpacity>
@@ -278,7 +247,7 @@ export default function MyRequestsScreen({ navigation, route }) {
                 <TouchableOpacity onPress={() => setPreviousVisible(false)}><Text className="text-[#8eb4c6] font-black">Close</Text></TouchableOpacity>
               </View>
               {previousRequests.length ? previousRequests.map((request) => (
-                <TouchableOpacity key={String(getRequestId(request))} className="border-t border-white/[0.08] py-3" onPress={() => { setPreviousVisible(false); setSelectedRequest(request); }}>
+                <TouchableOpacity key={request._id} className="border-t border-white/[0.08] py-3" onPress={() => { setPreviousVisible(false); setSelectedRequest(request); }}>
                   <View className="flex-row items-center justify-between gap-2">
                     <Text className="text-white font-bold flex-1" numberOfLines={1}>{originLabel(request)} to {request.destination}</Text>
                     <Text className="text-[#8eb4c6] text-[10px]">{statusLabel(request.status)}</Text>

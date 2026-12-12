@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
 import { getJson, patchJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
 import { friendlyError, logError } from '../services/errorHandling';
-import { showAlert } from '../services/alert';
 import { SearchIcon, PinIcon, FlagIcon, ClockIcon } from '../components/Icons';
 
 const heroImage = require('../../assets/images/vex_home_bg_1784946351687.jpg');
@@ -38,26 +37,13 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
-    const refresh = (showSpinner = false) => {
-      if (showSpinner) setLoading(true);
-      loadRequests()
-        .then(() => {
-          if (active) setError('');
-        })
-        .catch((loadError) => {
-          if (active) setError(friendlyError(loadError, 'Could not load ride requests.'));
-          logError('Load ride requests', loadError);
-        })
-        .finally(() => active && setLoading(false));
-    };
-
-    refresh(true);
-    const unsubscribeFocus = navigation.addListener('focus', () => refresh(false));
-    return () => {
-      active = false;
-      unsubscribeFocus();
-    };
-  }, [loadRequests, navigation]);
+    setLoading(true);
+    loadRequests().catch((loadError) => {
+      if (active) setError(friendlyError(loadError, 'Could not load ride requests.'));
+      logError('Load ride requests', loadError);
+    }).finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [loadRequests]);
 
   useEffect(() => {
     const cleanRequest = onSocket('connectionRequested', (incoming) => {
@@ -87,7 +73,7 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
       await patchJson(`/api/connections/${connection.id}`, { userId: user.id, status });
       setRequests((current) => current.filter((entry) => Number(entry.id) !== Number(connection.id)));
     } catch (requestError) {
-      showAlert('Ride request', friendlyError(requestError, 'Could not update this request.'));
+      Alert.alert('Ride request', friendlyError(requestError, 'Could not update this request.'));
       logError('Update rider request', requestError);
     } finally {
       setUpdatingId(null);

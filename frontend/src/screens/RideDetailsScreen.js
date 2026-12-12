@@ -5,7 +5,6 @@ import ScreenLayout from '../components/ScreenLayout';
 import LiveLocationMap from '../components/LiveLocationMap';
 import { CheckIcon, PinIcon, FlagIcon, ClockIcon, HomeIcon, UsersIcon, ChatIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
-import { formatDateTimeDisplay } from '../utils/dateTime';
 
 const heroImage = require('../../assets/images/vex_home_bg_1784946351687.jpg');
 
@@ -46,7 +45,7 @@ export default function RideDetailsScreen({ navigation, route }) {
         ? 'cancelled'
         : 'pending';
 
-  const departureTime = ride.ride_time ? formatDateTimeDisplay(ride.ride_time) : 'TBD';
+  const departureTime = ride.ride_time ? new Date(ride.ride_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'TBD';
 
   return (
     <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
@@ -106,16 +105,13 @@ export default function RideDetailsScreen({ navigation, route }) {
         </View>
 
         <TouchableOpacity
-          className={`bg-[#00f2fe] border border-[#00f2fe]/60 p-4 rounded-2xl items-center shadow-xl flex-row justify-center gap-2 mb-3 ${
-            (!matchId && !rideRequestId) ? 'opacity-50' : 'active:scale-98'
-          }`}
+          className="bg-[#00f2fe] border border-[#00f2fe]/60 p-4 rounded-2xl items-center shadow-xl active:scale-98 flex-row justify-center gap-2 mb-3"
           onPress={() => navigation.navigate('Chat', {
             matchId,
             rideRequestId,
             request: ride,
             counterParty: ride.user2_name || ride.user1_name
           })}
-          disabled={!matchId && !rideRequestId}
         >
           <ChatIcon size={18} color="#061426" />
           <Text className="text-[#061426] font-black text-base tracking-wide">Open Chat</Text>
