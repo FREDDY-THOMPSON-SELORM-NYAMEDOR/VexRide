@@ -5,7 +5,6 @@ import {
   MONTH_NAMES,
   SHORT_MONTH_NAMES,
   WEEKDAY_LABELS,
-  addDays,
   buildCalendarWeeks,
   clampDateKey,
   compareDateKeys,
@@ -69,16 +68,6 @@ export default function DateTimePickerModal({
     () => buildCalendarWeeks(viewYear, viewMonth),
     [viewYear, viewMonth]
   );
-
-  const quickDateOptions = useMemo(() => {
-    const anchorNow = parseDateKey(todayKey) || new Date();
-    return [
-      { label: 'Today', dateKey: formatDateKey(anchorNow) },
-      { label: 'Tomorrow', dateKey: formatDateKey(addDays(anchorNow, 1)) },
-      { label: '+3 days', dateKey: formatDateKey(addDays(anchorNow, 3)) },
-      { label: 'Next week', dateKey: formatDateKey(addDays(anchorNow, 7)) }
-    ].filter((option) => !isDateDisabled(option.dateKey, { minDate, maxDate }));
-  }, [minDate, maxDate, todayKey]);
 
   const parsedTime = parseTime12h(draftTime);
   const canGoPrevMonth = useMemo(() => {
@@ -207,32 +196,6 @@ export default function DateTimePickerModal({
             {/* CALENDAR DATE VIEW */}
             {activeTab === 'date' ? (
               <View>
-                {/* Quick date shortcuts */}
-                {quickDateOptions.length > 0 ? (
-                  <View className="flex-row flex-wrap gap-1.5 mb-3.5">
-                    {quickDateOptions.map((option) => {
-                      const isSelected = draftDate === option.dateKey;
-                      return (
-                        <TouchableOpacity
-                          key={option.label}
-                          className={`px-3 py-1.5 rounded-xl border ${
-                            isSelected
-                              ? 'bg-[#00f2fe] border-[#00f2fe]'
-                              : 'bg-white/[0.05] border-white/[0.12]'
-                          }`}
-                          onPress={() => selectDateKey(option.dateKey)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Select ${option.label}`}
-                        >
-                          <Text className={`text-[11px] font-black ${isSelected ? 'text-[#061426]' : 'text-[#c9e5f4]'}`}>
-                            {option.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ) : null}
-
                 {/* Month & Year Navigation Header */}
                 <View className="flex-row items-center justify-between mb-3">
                   <TouchableOpacity

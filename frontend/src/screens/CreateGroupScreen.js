@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
-import { getJson, postJson } from '../services/api';
+import { postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { GroupsIcon, PinIcon, FlagIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
+import {
+  createSearchSessionToken,
+  retrieveSpecificPlace,
+  reverseSpecificPlace,
+  searchSpecificPlaces
+} from '../services/places';
 import {
   compareDateKeys,
   formatDateKey,
@@ -33,7 +39,9 @@ export default function CreateGroupScreen({ navigation, route }) {
   const [locationValues, setLocationValues] = useState({ destination: null, origin: null });
   const [activeLocationField, setActiveLocationField] = useState(null);
   const [locationSuggestions, setLocationSuggestions] = useState([]);
+  const [locationSearchLoading, setLocationSearchLoading] = useState(false);
   const [pickerState, setPickerState] = useState(null);
+  const placeSessionTokenRef = useRef(createSearchSessionToken());
 
   const todayKey = formatDateKey(new Date());
   const deadlineParts = splitLocalDateTime(joinDeadline, scheduleDate, '6:00 PM');
@@ -80,25 +88,37 @@ export default function CreateGroupScreen({ navigation, route }) {
   useEffect(() => {
     if (!activeLocationField || activeLocationValue.trim().length < 2) {
       setLocationSuggestions([]);
+      setLocationSearchLoading(false);
       return undefined;
     }
 
     let active = true;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    setLocationSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const result = await getJson(`/places/search?q=${encodeURIComponent(activeLocationValue.trim())}`);
-        if (active) setLocationSuggestions(result.locations || []);
+        const proximity = locationValues.origin || locationValues.destination;
+        const suggestions = await searchSpecificPlaces(activeLocationValue.trim(), {
+          proximity,
+          sessionToken: placeSessionTokenRef.current,
+          signal: controller?.signal
+        });
+        if (active) setLocationSuggestions(suggestions);
       } catch (error) {
+        if (error?.name === 'AbortError') return;
         if (active) setLocationSuggestions([]);
         logError('Search group locations', error);
+      } finally {
+        if (active) setLocationSearchLoading(false);
       }
-    }, 350);
+    }, 260);
 
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
-  }, [activeLocationField, activeLocationValue]);
+  }, [activeLocationField, activeLocationValue, locationValues.origin, locationValues.destination]);
 
   function updateLocationText(field, value) {
     setLocationValues((previous) => ({ ...previous, [field]: null }));
@@ -107,20 +127,54 @@ export default function CreateGroupScreen({ navigation, route }) {
     setActiveLocationField(field);
   }
 
-  function selectLocation(place) {
-    setLocationValues((previous) => ({
-      ...previous,
-      [activeLocationField]: {
-        label: place.label,
-        subtitle: place.subtitle,
-        latitude: place.latitude,
-        longitude: place.longitude
-      }
-    }));
-    if (activeLocationField === 'destination') setLocation(place.label);
-    if (activeLocationField === 'origin') setOrigin(place.label);
+  async function selectLocation(place) {
+    const field = activeLocationField;
     setActiveLocationField(null);
     setLocationSuggestions([]);
+    setLocationSearchLoading(false);
+
+    try {
+      const resolved = await retrieveSpecificPlace(place, {
+        sessionToken: placeSessionTokenRef.current
+      });
+      placeSessionTokenRef.current = createSearchSessionToken();
+      const finalPlace = resolved || place;
+      const finalLabel = finalPlace.label || finalPlace.title;
+
+      if (Number.isFinite(Number(finalPlace.latitude)) && Number.isFinite(Number(finalPlace.longitude))) {
+        setLocationValues((previous) => ({
+          ...previous,
+          [field]: {
+            label: finalLabel,
+            subtitle: finalPlace.subtitle,
+            latitude: Number(finalPlace.latitude),
+            longitude: Number(finalPlace.longitude)
+          }
+        }));
+      }
+      if (field === 'destination') setLocation(finalLabel);
+      if (field === 'origin') setOrigin(finalLabel);
+    } catch (error) {
+      logError('Resolve group location', error);
+      if (field === 'destination') setLocation(place.label || place.title);
+      if (field === 'origin') setOrigin(place.label || place.title);
+    }
+  }
+
+  function handleMapPlaceSelect(place) {
+    const field = locationPickerField;
+    const label = place.label || place.title;
+    setLocationValues((previous) => ({
+      ...previous,
+      [field]: {
+        latitude: place.latitude,
+        longitude: place.longitude,
+        label,
+        subtitle: place.subtitle
+      }
+    }));
+    if (field === 'destination') setLocation(label);
+    if (field === 'origin') setOrigin(label);
   }
 
   async function handleMapLocationSelect(coordinate) {
@@ -128,14 +182,14 @@ export default function CreateGroupScreen({ navigation, route }) {
     const fallbackLabel = `Pinned location (${coordinate.latitude.toFixed(5)}, ${coordinate.longitude.toFixed(5)})`;
     setLocationLookupLoading(true);
     try {
-      const result = await getJson(`/places/reverse?lat=${coordinate.latitude}&lon=${coordinate.longitude}`);
-      const label = result.location?.label || fallbackLabel;
-      setLocationValues((previous) => ({ ...previous, [field]: { ...coordinate, label } }));
+      const resolved = await reverseSpecificPlace(coordinate.latitude, coordinate.longitude);
+      const label = resolved?.label || fallbackLabel;
+      setLocationValues((previous) => ({ ...previous, [field]: { ...coordinate, ...resolved, label } }));
       if (field === 'destination') setLocation(label);
       if (field === 'origin') setOrigin(label);
     } catch (error) {
       logError('Identify group map location', error);
-      setLocationValues((previous) => ({ ...previous, [field]: coordinate }));
+      setLocationValues((previous) => ({ ...previous, [field]: { ...coordinate, label: fallbackLabel } }));
       if (field === 'destination') setLocation(fallbackLabel);
       if (field === 'origin') setOrigin(fallbackLabel);
     } finally {
@@ -261,12 +315,34 @@ export default function CreateGroupScreen({ navigation, route }) {
                   onChangeText={(text) => updateLocationText(field, text)}
                   onFocus={() => setActiveLocationField(field)}
                 />
-                {activeLocationField === field && locationSuggestions.length > 0 ? (
+                {activeLocationField === field && (locationSearchLoading || locationSuggestions.length > 0) ? (
                   <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSuggestions.map((place) => (
-                      <TouchableOpacity key={place.id} className="py-2" onPress={() => selectLocation(place)}>
-                        <Text className="text-white text-xs font-bold" numberOfLines={1}>{place.label}</Text>
-                        {place.subtitle ? <Text className="text-[#8eb4c6] text-[10px] mt-0.5" numberOfLines={1}>{place.subtitle}</Text> : null}
+                    {locationSearchLoading && locationSuggestions.length === 0 ? (
+                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
+                    ) : null}
+                    {locationSuggestions.map((place, index) => (
+                      <TouchableOpacity
+                        key={place.id}
+                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
+                        onPress={() => selectLocation(place)}
+                      >
+                        <View className="flex-1 min-w-0">
+                          <View className="flex-row items-center gap-1.5">
+                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
+                              {place.title || place.label}
+                            </Text>
+                            {place.category ? (
+                              <View className="bg-[#00f2fe]/15 px-1.5 py-0.5 rounded-md">
+                                <Text className="text-[#00f2fe] text-[9px] font-black">{place.category}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          {place.subtitle ? (
+                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                              {place.subtitle}
+                            </Text>
+                          ) : null}
+                        </View>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -370,7 +446,12 @@ export default function CreateGroupScreen({ navigation, route }) {
             <View className="w-full max-w-lg bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5">
               <Text className="text-white text-lg font-black mb-1">Choose {locationPickerField === 'origin' ? 'pickup' : 'destination'} on map</Text>
               <Text className="text-[#8eb4c6] text-xs mb-4">Tap the map to set the exact meeting point.</Text>
-              <LocationPickerMap value={locationValues[locationPickerField]} onSelect={handleMapLocationSelect} />
+              <LocationPickerMap
+                value={locationValues[locationPickerField]}
+                proximity={locationValues.origin || locationValues.destination}
+                onSelect={handleMapLocationSelect}
+                onSelectPlace={handleMapPlaceSelect}
+              />
               {locationLookupLoading ? <Text className="text-[#00f2fe] text-xs font-bold text-center mt-3">Finding the area...</Text> : null}
               <View className="flex-row gap-3 mt-4">
                 <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.12] items-center" onPress={() => setLocationPickerField(null)}><Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text></TouchableOpacity>

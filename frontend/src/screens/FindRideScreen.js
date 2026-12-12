@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
-import { getJson, postJson } from '../services/api';
+import { postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { clearSearchSession, getSearchSession, saveSearchSession } from '../services/searchSession';
@@ -9,6 +9,12 @@ import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
 import { friendlyError, logError } from '../services/errorHandling';
 import { getCurrentLocation } from '../services/currentLocation';
+import {
+  createSearchSessionToken,
+  retrieveSpecificPlace,
+  reverseSpecificPlace,
+  searchSpecificPlaces
+} from '../services/places';
 import {
   addDays,
   combineDateAndTime,
@@ -53,12 +59,14 @@ export default function FindRideScreen({ navigation, route }) {
   const [APP_USER, setAPP_USER] = useState({});
   const [activeLocationField, setActiveLocationField] = useState(null);
   const [locationSuggestions, setLocationSuggestions] = useState([]);
+  const [locationSearchLoading, setLocationSearchLoading] = useState(false);
   const [originLocation, setOriginLocation] = useState(null);
   const [destinationLocation, setDestinationLocation] = useState(null);
   const [locationPickerField, setLocationPickerField] = useState(null);
   const [locationLookupLoading, setLocationLookupLoading] = useState(false);
   const [currentLocationLoading, setCurrentLocationLoading] = useState(false);
   const [usingCurrentLocation, setUsingCurrentLocation] = useState(false);
+  const placeSessionTokenRef = useRef(createSearchSessionToken());
 
   useEffect(() => {
     let active = true;
@@ -102,37 +110,80 @@ export default function FindRideScreen({ navigation, route }) {
   useEffect(() => {
     if (!activeLocationField || activeLocationValue.trim().length < 2) {
       setLocationSuggestions([]);
+      setLocationSearchLoading(false);
       return undefined;
     }
 
     let active = true;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    setLocationSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const result = await getJson(`/places/search?q=${encodeURIComponent(activeLocationValue.trim())}`);
-        if (active) setLocationSuggestions(result.locations || []);
+        const proximity = activeLocationField === 'destination'
+          ? (originLocation || destinationLocation)
+          : (originLocation || destinationLocation);
+        const suggestions = await searchSpecificPlaces(activeLocationValue.trim(), {
+          proximity,
+          sessionToken: placeSessionTokenRef.current,
+          signal: controller?.signal
+        });
+        if (active) setLocationSuggestions(suggestions);
       } catch (searchError) {
+        if (searchError?.name === 'AbortError') return;
         if (active) setLocationSuggestions([]);
         logError('Search locations', searchError);
+      } finally {
+        if (active) setLocationSearchLoading(false);
       }
-    }, 350);
+    }, 260);
 
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
-  }, [activeLocationField, activeLocationValue]);
+  }, [activeLocationField, activeLocationValue, originLocation, destinationLocation]);
 
-  function selectLocation(place) {
-    if (activeLocationField === 'origin') {
-      setOrigin(place.label);
-      setOriginLocation({ latitude: place.latitude, longitude: place.longitude });
-    }
-    if (activeLocationField === 'destination') {
-      setDestination(place.label);
-      setDestinationLocation({ latitude: place.latitude, longitude: place.longitude });
-    }
+  async function selectLocation(place) {
+    const field = activeLocationField;
     setActiveLocationField(null);
     setLocationSuggestions([]);
+    setLocationSearchLoading(false);
+
+    try {
+      const resolved = await retrieveSpecificPlace(place, {
+        sessionToken: placeSessionTokenRef.current
+      });
+      placeSessionTokenRef.current = createSearchSessionToken();
+      const finalPlace = resolved || place;
+      const coords = Number.isFinite(Number(finalPlace.latitude)) && Number.isFinite(Number(finalPlace.longitude))
+        ? {
+            latitude: Number(finalPlace.latitude),
+            longitude: Number(finalPlace.longitude),
+            lat: Number(finalPlace.latitude),
+            lon: Number(finalPlace.longitude),
+            label: finalPlace.label || finalPlace.title,
+            subtitle: finalPlace.subtitle,
+            city: finalPlace.city || null,
+            region: finalPlace.region || null,
+            country: finalPlace.country || null
+          }
+        : null;
+
+      if (field === 'origin') {
+        setOrigin(finalPlace.label || finalPlace.title);
+        setOriginLocation(coords);
+        setUsingCurrentLocation(false);
+      }
+      if (field === 'destination') {
+        setDestination(finalPlace.label || finalPlace.title);
+        setDestinationLocation(coords);
+      }
+    } catch (resolveError) {
+      logError('Resolve selected location', resolveError);
+      if (field === 'origin') setOrigin(place.label || place.title);
+      if (field === 'destination') setDestination(place.label || place.title);
+    }
   }
 
   function updateLocationText(field, value) {
@@ -174,17 +225,41 @@ export default function FindRideScreen({ navigation, route }) {
     }
   }
 
+  function handleMapPlaceSelect(place) {
+    const selectedField = locationPickerField;
+    const selectedLocation = {
+      latitude: place.latitude,
+      longitude: place.longitude,
+      lat: place.latitude,
+      lon: place.longitude,
+      label: place.label || place.title,
+      subtitle: place.subtitle,
+      city: place.city || null,
+      region: place.region || null,
+      country: place.country || null
+    };
+    if (selectedField === 'origin') {
+      setOrigin(selectedLocation.label);
+      setOriginLocation(selectedLocation);
+      setUsingCurrentLocation(false);
+    } else if (selectedField === 'destination') {
+      setDestination(selectedLocation.label);
+      setDestinationLocation(selectedLocation);
+    }
+  }
+
   async function handleMapLocationSelect(coordinate) {
     const selectedField = locationPickerField;
     const fallbackLabel = `Pinned location (${coordinate.latitude.toFixed(5)}, ${coordinate.longitude.toFixed(5)})`;
     setLocationLookupLoading(true);
     try {
-      const result = await getJson(`/places/reverse?lat=${coordinate.latitude}&lon=${coordinate.longitude}`);
-      const label = result.location?.label || fallbackLabel;
-      const selectedLocation = { ...coordinate, label, subtitle: result.location?.subtitle };
+      const resolved = await reverseSpecificPlace(coordinate.latitude, coordinate.longitude);
+      const label = resolved?.label || fallbackLabel;
+      const selectedLocation = { ...coordinate, ...resolved, label };
       if (selectedField === 'origin') {
         setOrigin(label);
         setOriginLocation(selectedLocation);
+        setUsingCurrentLocation(false);
       } else {
         setDestination(label);
         setDestinationLocation(selectedLocation);
@@ -193,10 +268,10 @@ export default function FindRideScreen({ navigation, route }) {
       logError('Identify map location', lookupError);
       if (selectedField === 'origin') {
         setOrigin(fallbackLabel);
-        setOriginLocation(coordinate);
+        setOriginLocation({ ...coordinate, label: fallbackLabel });
       } else {
         setDestination(fallbackLabel);
-        setDestinationLocation(coordinate);
+        setDestinationLocation({ ...coordinate, label: fallbackLabel });
       }
     } finally {
       setLocationLookupLoading(false);
@@ -336,12 +411,34 @@ export default function FindRideScreen({ navigation, route }) {
                   </Text>
                 </TouchableOpacity>
                 {usingCurrentLocation ? <Text className="text-[#7ee787] text-[10px] font-bold mt-1">GPS origin selected</Text> : null}
-                {activeLocationField === 'origin' && locationSuggestions.length > 0 ? (
+                {activeLocationField === 'origin' && (locationSearchLoading || locationSuggestions.length > 0) ? (
                   <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSuggestions.map((place) => (
-                      <TouchableOpacity key={place.id} className="py-2" onPress={() => selectLocation(place)}>
-                        <Text className="text-white text-xs font-bold" numberOfLines={1}>{place.label}</Text>
-                        {place.subtitle ? <Text className="text-[#8eb4c6] text-[10px] mt-0.5" numberOfLines={1}>{place.subtitle}</Text> : null}
+                    {locationSearchLoading && locationSuggestions.length === 0 ? (
+                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
+                    ) : null}
+                    {locationSuggestions.map((place, index) => (
+                      <TouchableOpacity
+                        key={place.id}
+                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
+                        onPress={() => selectLocation(place)}
+                      >
+                        <View className="flex-1 min-w-0">
+                          <View className="flex-row items-center gap-1.5">
+                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
+                              {place.title || place.label}
+                            </Text>
+                            {place.category ? (
+                              <View className="bg-[#00f2fe]/15 px-1.5 py-0.5 rounded-md">
+                                <Text className="text-[#00f2fe] text-[9px] font-black">{place.category}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          {place.subtitle ? (
+                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                              {place.subtitle}
+                            </Text>
+                          ) : null}
+                        </View>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -376,12 +473,34 @@ export default function FindRideScreen({ navigation, route }) {
                   onChangeText={(value) => updateLocationText('destination', value)}
                   onFocus={() => setActiveLocationField('destination')}
                 />
-                {activeLocationField === 'destination' && locationSuggestions.length > 0 ? (
+                {activeLocationField === 'destination' && (locationSearchLoading || locationSuggestions.length > 0) ? (
                   <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSuggestions.map((place) => (
-                      <TouchableOpacity key={place.id} className="py-2" onPress={() => selectLocation(place)}>
-                        <Text className="text-white text-xs font-bold" numberOfLines={1}>{place.label}</Text>
-                        {place.subtitle ? <Text className="text-[#8eb4c6] text-[10px] mt-0.5" numberOfLines={1}>{place.subtitle}</Text> : null}
+                    {locationSearchLoading && locationSuggestions.length === 0 ? (
+                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
+                    ) : null}
+                    {locationSuggestions.map((place, index) => (
+                      <TouchableOpacity
+                        key={place.id}
+                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
+                        onPress={() => selectLocation(place)}
+                      >
+                        <View className="flex-1 min-w-0">
+                          <View className="flex-row items-center gap-1.5">
+                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
+                              {place.title || place.label}
+                            </Text>
+                            {place.category ? (
+                              <View className="bg-[#ff5e36]/15 px-1.5 py-0.5 rounded-md">
+                                <Text className="text-[#ff8c73] text-[9px] font-black">{place.category}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          {place.subtitle ? (
+                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                              {place.subtitle}
+                            </Text>
+                          ) : null}
+                        </View>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -405,7 +524,9 @@ export default function FindRideScreen({ navigation, route }) {
                   <Text className="text-[#8eb4c6] text-xs mb-4">Tap the map to choose this place.</Text>
                   <LocationPickerMap
                     value={locationPickerField === 'origin' ? originLocation : destinationLocation}
+                    proximity={originLocation || destinationLocation}
                     onSelect={handleMapLocationSelect}
+                    onSelectPlace={handleMapPlaceSelect}
                   />
                   {locationLookupLoading ? <Text className="text-[#00f2fe] text-xs font-bold text-center mt-3">Finding the area and city...</Text> : null}
                   <View className="flex-row gap-3 mt-4">
