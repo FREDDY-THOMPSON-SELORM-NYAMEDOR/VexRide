@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } fro
 import { postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
-import { GroupsIcon, PinIcon, FlagIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon } from '../components/Icons';
+import { PinIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
@@ -22,14 +22,12 @@ import {
   splitLocalDateTime
 } from '../utils/dateTime';
 
-const heroImage = require('../../assets/images/vex_groups_bg_1784946398517.jpg');
-
 export default function CreateGroupScreen({ navigation, route }) {
-  const [location, setLocation] = useState('Aqua Safari');
-  const [origin, setOrigin] = useState('Madina');
+  const [location, setLocation] = useState('');
+  const [origin, setOrigin] = useState('');
   const [schedule, setSchedule] = useState(() => getDefaultGroupSchedule());
   const { scheduleDate, time, joinDeadline } = schedule;
-  const [budget, setBudget] = useState('30');
+  const [budget, setBudget] = useState('40');
   const [maxMembers, setMaxMembers] = useState('4');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -46,7 +44,13 @@ export default function CreateGroupScreen({ navigation, route }) {
   const todayKey = formatDateKey(new Date());
   const deadlineParts = splitLocalDateTime(joinDeadline, scheduleDate, '6:00 PM');
 
-  useEffect(() => { (async () => setCurrentUser(await getStoredUser()))() }, []);
+  useEffect(() => {
+    let active = true;
+    getStoredUser().then((user) => {
+      if (active) setCurrentUser(user);
+    });
+    return () => { active = false; };
+  }, []);
 
   function openPicker(field, mode, initialTab = 'date') {
     setPickerState({ field, mode, initialTab });
@@ -204,7 +208,7 @@ export default function CreateGroupScreen({ navigation, route }) {
       return;
     }
     if (!location.trim() || !origin.trim()) {
-      setMessage('Add both your destination and pickup location to continue.');
+      setMessage('Add both your pickup and destination to continue.');
       return;
     }
     const parsedBudget = Number(budget);
@@ -230,7 +234,7 @@ export default function CreateGroupScreen({ navigation, route }) {
 
     try {
       setSubmitting(true);
-      setMessage('Creating group...');
+      setMessage('');
       await postJson('/createGroup', {
         location: location.trim(), origin: origin.trim(), scheduleDate: scheduleDate.trim(),
         budget: parsedBudget, maxMembers: parsedMaxMembers, time: time.trim(),
@@ -240,7 +244,6 @@ export default function CreateGroupScreen({ navigation, route }) {
         destinationLatitude: locationValues.destination?.latitude,
         destinationLongitude: locationValues.destination?.longitude
       });
-      setMessage('');
       navigation.navigate('BrowseGroups');
     } catch (error) {
       logError('Create group', error);
@@ -250,15 +253,12 @@ export default function CreateGroupScreen({ navigation, route }) {
     }
   }
 
-  const numericFields = [
-    ['Total Group Budget (GHS)', budget, setBudget, 'Total budget', WalletIcon],
-    ['Maximum Members', maxMembers, setMaxMembers, 'Max riders allowed', UsersIcon],
-  ];
+  const perRiderShare = Math.max(1, Math.round(Number(budget || 0) / Math.max(1, Number(maxMembers || 1))));
 
   const activePickerConfig = pickerState ? {
     scheduleDate: {
       title: 'Schedule date',
-      subtitle: 'Pick the day your group will travel',
+      subtitle: 'Pick the day your crew will travel',
       dateValue: scheduleDate,
       timeValue: time,
       minDate: todayKey,
@@ -266,7 +266,7 @@ export default function CreateGroupScreen({ navigation, route }) {
     },
     time: {
       title: 'Departure time',
-      subtitle: 'When will your group leave?',
+      subtitle: 'When will your crew leave?',
       dateValue: scheduleDate,
       timeValue: time,
       minDate: todayKey,
@@ -282,180 +282,282 @@ export default function CreateGroupScreen({ navigation, route }) {
     }
   }[pickerState.field] : null;
 
-  return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
-      <View className="w-full max-w-lg self-center bg-[#0b172a]/95 rounded-3xl p-5 md:p-6 border border-[#00f2fe]/30 shadow-2xl backdrop-blur-xl py-2">
-
-        {/* Form Title */}
-        <View className="flex-row items-center gap-3 mb-4">
-          <View className="w-10 h-10 rounded-2xl bg-[#ff5e36]/20 border border-[#ff5e36]/40 items-center justify-center flex-shrink-0">
-            <GroupsIcon size={20} color="#ff5e36" />
+  function renderSuggestions(field) {
+    if (activeLocationField !== field || (!locationSearchLoading && locationSuggestions.length === 0)) {
+      return null;
+    }
+    return (
+      <View className="mt-2.5 border-t border-white/[0.08] pt-1">
+        {locationSearchLoading && locationSuggestions.length === 0 ? (
+          <View className="flex-row items-center gap-2 py-2.5">
+            <ActivityIndicator size="small" color="#00E5FF" />
+            <Text className="text-slate-400 text-xs font-medium">Finding specific landmarks & streets...</Text>
           </View>
-          <View className="flex-1 min-w-0">
-            <Text className="text-xl font-black text-white">Plan a group ride</Text>
-            <Text className="text-[#8eb4c6] text-xs">Add your route and invite other riders.</Text>
+        ) : null}
+        {locationSuggestions.map((place, index) => (
+          <TouchableOpacity
+            key={place.id}
+            className={`py-2.5 flex-row items-start gap-2.5 active:bg-white/[0.04] rounded-xl px-1 ${
+              index > 0 ? 'border-t border-white/[0.06]' : ''
+            }`}
+            onPress={() => selectLocation(place)}
+          >
+            <View className="mt-0.5">
+              <PinIcon size={13} color={field === 'origin' ? '#00E5FF' : '#FF5E36'} />
+            </View>
+            <View className="flex-1 min-w-0">
+              <View className="flex-row items-center gap-1.5">
+                <Text className="text-white text-xs font-bold flex-1" numberOfLines={1}>
+                  {place.title || place.label}
+                </Text>
+                {place.category ? (
+                  <View className="bg-[#00E5FF]/15 px-1.5 py-0.5 rounded-md">
+                    <Text className="text-[#00E5FF] text-[9px] font-extrabold">{place.category}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {place.subtitle ? (
+                <Text className="text-slate-400 text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                  {place.subtitle}
+                </Text>
+              ) : null}
+            </View>
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+  }
+
+  return (
+    <ScreenLayout navigation={navigation} route={route}>
+      <View className="w-full max-w-lg self-center py-1">
+
+        {/* Page Title */}
+        <View className="mb-5 px-0.5">
+          <Text className="text-2xl font-extrabold text-white tracking-tight">Plan a group ride</Text>
+          <Text className="text-slate-400 text-xs mt-1 leading-5">
+            Set the route, schedule, and fare split for riders joining your crew.
+          </Text>
+        </View>
+
+        {/* Route Section */}
+        <View className="bg-[#0C1424] rounded-3xl p-4 md:p-5 border border-white/[0.09] shadow-xl mb-4">
+          <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-3">Route</Text>
+
+          {/* Starting Point */}
+          <View className="flex-row items-stretch gap-3">
+            <View className="items-center pt-4">
+              <View className="w-3.5 h-3.5 rounded-full bg-[#00E5FF]/20 border-2 border-[#00E5FF] items-center justify-center">
+                <View className="w-1.5 h-1.5 rounded-full bg-[#00E5FF]" />
+              </View>
+              <View className="w-0.5 flex-1 bg-white/[0.14] my-1.5" />
+            </View>
+            <View className="flex-1 min-w-0 bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] mb-3">
+              <Text className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Starting Point</Text>
+              <TextInput
+                className="text-white font-bold text-sm p-0 pt-1"
+                placeholder="e.g. Madina Zongo Junction, Legon Gate..."
+                placeholderTextColor="#64748B"
+                value={origin}
+                onChangeText={(text) => updateLocationText('origin', text)}
+                onFocus={() => setActiveLocationField('origin')}
+              />
+              {renderSuggestions('origin')}
+              <TouchableOpacity
+                className="mt-2 self-start px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08]"
+                onPress={() => setLocationPickerField('origin')}
+              >
+                <Text className="text-slate-300 text-[10px] font-bold">Pin on map</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Destination */}
+          <View className="flex-row items-stretch gap-3">
+            <View className="items-center pt-4">
+              <View className="w-3.5 h-3.5 rounded-full bg-[#FF5E36]/20 border-2 border-[#FF5E36] items-center justify-center">
+                <View className="w-1.5 h-1.5 rounded-full bg-[#FF5E36]" />
+              </View>
+            </View>
+            <View className="flex-1 min-w-0 bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10]">
+              <Text className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Destination</Text>
+              <TextInput
+                className="text-white font-bold text-sm p-0 pt-1"
+                placeholder="e.g. Aqua Safari Resort, Accra Mall..."
+                placeholderTextColor="#64748B"
+                value={location}
+                onChangeText={(text) => updateLocationText('destination', text)}
+                onFocus={() => setActiveLocationField('destination')}
+              />
+              {renderSuggestions('destination')}
+              <TouchableOpacity
+                className="mt-2 self-start px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08]"
+                onPress={() => setLocationPickerField('destination')}
+              >
+                <Text className="text-slate-300 text-[10px] font-bold">Pin on map</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
-        {/* Route selectors */}
-        {[
-          ['Where are you going?', location, 'destination', PinIcon],
-          ['Where will you start?', origin, 'origin', FlagIcon],
-        ].map(([label, value, field, FieldIcon]) => (
-          <View key={label} className="mb-4">
-            <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">{label}</Text>
-            <View className="bg-white/[0.06] rounded-2xl px-4 py-3.5 border border-white/[0.12] flex-row items-start gap-2.5">
-              <FieldIcon size={16} color="#8eb4c6" />
-              <View className="flex-1 min-w-0">
-                <TextInput
-                  className="text-white font-bold text-sm p-0"
-                  placeholder="Search for a place"
-                  placeholderTextColor="#688ca0"
-                  value={value}
-                  onChangeText={(text) => updateLocationText(field, text)}
-                  onFocus={() => setActiveLocationField(field)}
-                />
-                {activeLocationField === field && (locationSearchLoading || locationSuggestions.length > 0) ? (
-                  <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSearchLoading && locationSuggestions.length === 0 ? (
-                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
-                    ) : null}
-                    {locationSuggestions.map((place, index) => (
-                      <TouchableOpacity
-                        key={place.id}
-                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
-                        onPress={() => selectLocation(place)}
-                      >
-                        <View className="flex-1 min-w-0">
-                          <View className="flex-row items-center gap-1.5">
-                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
-                              {place.title || place.label}
-                            </Text>
-                            {place.category ? (
-                              <View className="bg-[#00f2fe]/15 px-1.5 py-0.5 rounded-md">
-                                <Text className="text-[#00f2fe] text-[9px] font-black">{place.category}</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          {place.subtitle ? (
-                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
-                              {place.subtitle}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : null}
-                <TouchableOpacity className="mt-1 self-start" onPress={() => setLocationPickerField(field)}>
-                  <Text className="text-[#00f2fe] text-[10px] font-black">Pick on map</Text>
-                </TouchableOpacity>
-              </View>
-              <Text className="text-[#00f2fe] text-lg font-black">›</Text>
-            </View>
-          </View>
-        ))}
-
-        {/* Date and time selectors */}
-        <View className="mb-4">
-          <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">Trip Schedule</Text>
-          <View className="flex-row gap-2.5">
+        {/* Schedule & Cutoff Section */}
+        <View className="bg-[#0C1424] rounded-3xl p-4 md:p-5 border border-white/[0.09] shadow-xl mb-4">
+          <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-3">Trip Schedule</Text>
+          <View className="flex-row gap-2.5 mb-4">
             <TouchableOpacity
-              className="flex-[1.3] bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              className="flex-[1.3] bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#00E5FF]"
               onPress={() => openPicker('scheduleDate', 'date', 'date')}
               accessibilityRole="button"
               accessibilityLabel="Choose schedule date"
             >
-              <CalendarIcon size={16} color="#00f2fe" />
+              <View className="w-8 h-8 rounded-xl bg-[#00E5FF]/10 items-center justify-center">
+                <CalendarIcon size={15} color="#00E5FF" />
+              </View>
               <View className="flex-1 min-w-0">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Date</Text>
-                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Date</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm mt-0.5" numberOfLines={1}>
                   {formatDisplayDate(scheduleDate)}
                 </Text>
               </View>
-              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              className="flex-1 bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              className="flex-1 bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#00E5FF]"
               onPress={() => openPicker('time', 'time', 'time')}
               accessibilityRole="button"
               accessibilityLabel="Choose departure time"
             >
-              <ClockIcon size={16} color="#00f2fe" />
+              <View className="w-8 h-8 rounded-xl bg-[#00E5FF]/10 items-center justify-center">
+                <ClockIcon size={15} color="#00E5FF" />
+              </View>
               <View className="flex-1 min-w-0">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Time</Text>
-                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Time</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm mt-0.5" numberOfLines={1}>
                   {time}
                 </Text>
               </View>
-              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
             </TouchableOpacity>
           </View>
-        </View>
 
-        <View className="mb-4">
-          <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">Join Deadline</Text>
+          <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-3">Join Cutoff</Text>
           <View className="flex-row gap-2.5">
             <TouchableOpacity
-              className="flex-[1.3] bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              className="flex-[1.3] bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#FF5E36]"
               onPress={() => openPicker('joinDeadline', 'datetime', 'date')}
               accessibilityRole="button"
               accessibilityLabel="Choose join deadline date"
             >
-              <CalendarIcon size={16} color="#ff5e36" />
+              <View className="w-8 h-8 rounded-xl bg-[#FF5E36]/12 items-center justify-center">
+                <CalendarIcon size={15} color="#FF5E36" />
+              </View>
               <View className="flex-1 min-w-0">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Cutoff Date</Text>
-                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Cutoff Date</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm mt-0.5" numberOfLines={1}>
                   {formatDisplayDate(deadlineParts.date)}
                 </Text>
               </View>
-              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              className="flex-1 bg-white/[0.06] rounded-2xl px-3.5 py-3 border border-white/[0.12] flex-row items-center gap-2.5 active:border-[#00f2fe]"
+              className="flex-1 bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#FF5E36]"
               onPress={() => openPicker('joinDeadline', 'datetime', 'time')}
               accessibilityRole="button"
               accessibilityLabel="Choose join deadline time"
             >
-              <ClockIcon size={16} color="#ff5e36" />
+              <View className="w-8 h-8 rounded-xl bg-[#FF5E36]/12 items-center justify-center">
+                <ClockIcon size={15} color="#FF5E36" />
+              </View>
               <View className="flex-1 min-w-0">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Cutoff Time</Text>
-                <Text className="text-white font-bold text-xs md:text-sm mt-0.5" numberOfLines={1}>
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Cutoff Time</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm mt-0.5" numberOfLines={1}>
                   {deadlineParts.time}
                 </Text>
               </View>
-              <Text className="text-[#00f2fe] text-base font-black">›</Text>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {numericFields.map(([label, val, setter, ph, FieldIcon]) => (
-          <View key={label} className="mb-4">
-            <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">{label}</Text>
-            <View className="bg-white/[0.06] rounded-2xl px-4 py-3 border border-white/[0.12] flex-row items-center gap-2.5">
-              <FieldIcon size={16} color="#8eb4c6" />
-              <TextInput className="flex-1 text-white font-bold text-sm p-0" placeholder={ph} placeholderTextColor="#688ca0" value={val} onChangeText={setter} keyboardType="numeric" />
+        {/* Budget & Crew Size Section */}
+        <View className="bg-[#0C1424] rounded-3xl p-4 md:p-5 border border-white/[0.09] shadow-xl mb-5">
+          <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-3">Fare & Seats</Text>
+          <View className="flex-row gap-3 mb-4">
+            <View className="flex-1">
+              <Text className="text-slate-300 text-xs font-bold mb-1.5">Total Fare (GHS)</Text>
+              <View className="bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2">
+                <WalletIcon size={15} color="#00E5FF" />
+                <TextInput
+                  className="flex-1 text-white font-extrabold text-sm p-0"
+                  placeholder="40"
+                  placeholderTextColor="#64748B"
+                  value={budget}
+                  onChangeText={setBudget}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <View className="flex-1">
+              <Text className="text-slate-300 text-xs font-bold mb-1.5">Max Riders</Text>
+              <View className="bg-[#121D33] rounded-2xl px-3.5 py-3 border border-white/[0.10] flex-row items-center gap-2">
+                <UsersIcon size={15} color="#00E5FF" />
+                <TextInput
+                  className="flex-1 text-white font-extrabold text-sm p-0"
+                  placeholder="4"
+                  placeholderTextColor="#64748B"
+                  value={maxMembers}
+                  onChangeText={setMaxMembers}
+                  keyboardType="numeric"
+                />
+              </View>
             </View>
           </View>
-        ))}
+
+          {/* Live Split Summary */}
+          <View className="bg-[#00E5FF]/[0.09] border border-[#00E5FF]/25 px-4 py-3 rounded-2xl flex-row items-center justify-between gap-2">
+            <View className="flex-row items-center gap-2 flex-1">
+              <InfoIcon size={15} color="#00E5FF" />
+              <Text className="text-slate-300 text-xs font-semibold">Even split per rider</Text>
+            </View>
+            <Text className="text-[#00E5FF] text-base font-black">GHS {perRiderShare}</Text>
+          </View>
+        </View>
 
         <Modal visible={Boolean(locationPickerField)} transparent animationType="fade" onRequestClose={() => setLocationPickerField(null)}>
-          <View className="flex-1 bg-[#050c1a]/85 items-center justify-center px-5">
-            <View className="w-full max-w-lg bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5">
-              <Text className="text-white text-lg font-black mb-1">Choose {locationPickerField === 'origin' ? 'pickup' : 'destination'} on map</Text>
-              <Text className="text-[#8eb4c6] text-xs mb-4">Tap the map to set the exact meeting point.</Text>
+          <View className="flex-1 bg-black/80 items-center justify-center px-4">
+            <View className="w-full max-w-lg bg-[#0C1424] border border-white/[0.12] rounded-3xl p-5 shadow-2xl">
+              <Text className="text-white text-lg font-extrabold mb-0.5">
+                Set {locationPickerField === 'origin' ? 'starting point' : 'destination'}
+              </Text>
+              <Text className="text-slate-400 text-xs mb-3.5">
+                Search a landmark or tap anywhere on the map to pin the exact meeting point.
+              </Text>
               <LocationPickerMap
                 value={locationValues[locationPickerField]}
                 proximity={locationValues.origin || locationValues.destination}
                 onSelect={handleMapLocationSelect}
                 onSelectPlace={handleMapPlaceSelect}
               />
-              {locationLookupLoading ? <Text className="text-[#00f2fe] text-xs font-bold text-center mt-3">Finding the area...</Text> : null}
+              {locationLookupLoading ? (
+                <Text className="text-[#00E5FF] text-xs font-bold text-center mt-3">Identifying exact street...</Text>
+              ) : null}
               <View className="flex-row gap-3 mt-4">
-                <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.12] items-center" onPress={() => setLocationPickerField(null)}><Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text></TouchableOpacity>
-                <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] items-center" onPress={() => setLocationPickerField(null)} disabled={locationLookupLoading}><Text className="text-white font-black text-sm">Use location</Text></TouchableOpacity>
+                <TouchableOpacity
+                  className="flex-1 py-3.5 rounded-2xl bg-[#121D33] border border-white/[0.10] items-center"
+                  onPress={() => setLocationPickerField(null)}
+                >
+                  <Text className="text-slate-200 font-bold text-sm">Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="flex-1 py-3.5 rounded-2xl bg-[#FF5E36] items-center"
+                  onPress={() => setLocationPickerField(null)}
+                  disabled={locationLookupLoading}
+                >
+                  <Text className="text-white font-extrabold text-sm">Confirm location</Text>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -475,26 +577,16 @@ export default function CreateGroupScreen({ navigation, route }) {
           onConfirm={handlePickerConfirm}
         />
 
-        {/* Split Info Badge */}
-        <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 p-3 rounded-2xl mb-4 flex-row items-center gap-2">
-          <InfoIcon size={16} color="#00f2fe" />
-          <Text className="text-[#00f2fe] text-xs font-bold flex-1">
-            Even Split Rule: Each rider pays GHS {Math.max(1, Math.round(Number(budget || 0) / Math.max(1, Number(maxMembers || 1))))}
-          </Text>
-        </View>
-
         {message ? (
-          <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 p-3 rounded-2xl mb-4">
-            <Text className="text-[#00f2fe] text-xs font-bold text-center">{message}</Text>
+          <View className="bg-[#FF5E36]/15 border border-[#FF5E36]/35 p-3.5 rounded-2xl mb-4">
+            <Text className="text-[#FF9B83] text-xs font-semibold text-center">{message}</Text>
           </View>
         ) : null}
 
         {/* Create Button */}
         <TouchableOpacity
-          className={`p-4 rounded-2xl mt-2 items-center shadow-xl flex-row justify-center gap-2 ${
-            submitting
-              ? 'bg-[#ff5e36]/50 border border-[#ff5e36]/40'
-              : 'bg-[#ff5e36] border border-[#ff5e36]/60 active:scale-98'
+          className={`py-4 rounded-2xl items-center shadow-xl flex-row justify-center gap-2 ${
+            submitting ? 'bg-[#FF5E36]/50' : 'bg-[#FF5E36] active:opacity-90'
           }`}
           onPress={handleCreate}
           disabled={submitting}
@@ -503,8 +595,8 @@ export default function CreateGroupScreen({ navigation, route }) {
             <ActivityIndicator color="#ffffff" />
           ) : (
             <>
-              <ZapIcon size={18} color="#ffffff" />
-              <Text className="text-white font-black text-base tracking-wide">Create Group Crew</Text>
+              <ZapIcon size={17} color="#ffffff" />
+              <Text className="text-white font-extrabold text-base tracking-wide">Publish Group Crew</Text>
             </>
           )}
         </TouchableOpacity>

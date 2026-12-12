@@ -145,50 +145,50 @@ export default function DateTimePickerModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View className="flex-1 bg-[#050c1a]/85 items-center justify-center px-4 py-6">
-        <View className="w-full max-w-sm max-h-[90%] bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5 shadow-2xl">
+      <View className="flex-1 bg-black/75 items-center justify-center px-4 py-6">
+        <View className="w-full max-w-sm max-h-[90%] bg-[#0C1424] border border-white/[0.12] rounded-3xl p-5 shadow-2xl">
           <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
             {/* Header */}
-            <View className="flex-row items-center gap-3 mb-3">
-              <View className="w-10 h-10 rounded-2xl bg-[#00f2fe]/15 border border-[#00f2fe]/35 items-center justify-center">
+            <View className="flex-row items-center gap-3 mb-3.5">
+              <View className="w-10 h-10 rounded-2xl bg-[#00E5FF]/[0.12] border border-[#00E5FF]/25 items-center justify-center">
                 {activeTab === 'time'
-                  ? <ClockIcon size={19} color="#00f2fe" />
-                  : <CalendarIcon size={19} color="#00f2fe" />}
+                  ? <ClockIcon size={18} color="#00E5FF" />
+                  : <CalendarIcon size={18} color="#00E5FF" />}
               </View>
               <View className="flex-1 min-w-0">
-                <Text className="text-white text-lg font-black">{headerTitle}</Text>
-                <Text className="text-[#8eb4c6] text-xs" numberOfLines={1}>
+                <Text className="text-white text-lg font-extrabold">{headerTitle}</Text>
+                <Text className="text-slate-400 text-xs" numberOfLines={1}>
                   {subtitle || summaryText}
                 </Text>
               </View>
             </View>
 
             {/* Live selection pill */}
-            <View className="bg-[#061426] border border-[#00f2fe]/25 rounded-2xl px-3.5 py-2.5 mb-3.5 flex-row items-center justify-between">
-              <Text className="text-[#8eb4c6] text-[10px] font-extrabold uppercase tracking-wider">Selected</Text>
-              <Text className="text-[#00f2fe] text-xs font-black">{summaryText}</Text>
+            <View className="bg-[#121D33] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 mb-3.5 flex-row items-center justify-between">
+              <Text className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Selected</Text>
+              <Text className="text-[#00E5FF] text-xs font-extrabold">{summaryText}</Text>
             </View>
 
-            {/* Date / Time Tabs for combined datetime mode */}
+            {/* Date / Time Tabs */}
             {mode === 'datetime' ? (
-              <View className="flex-row bg-[#050e1d] p-1 rounded-2xl border border-white/[0.08] mb-4">
+              <View className="flex-row bg-[#070D19] p-1 rounded-2xl border border-white/[0.08] mb-4">
                 <TouchableOpacity
-                  className={`flex-1 py-2 rounded-xl items-center flex-row justify-center gap-1.5 ${activeTab === 'date' ? 'bg-[#00f2fe]' : ''}`}
+                  className={`flex-1 py-2 rounded-xl items-center flex-row justify-center gap-1.5 ${activeTab === 'date' ? 'bg-[#00E5FF]' : ''}`}
                   onPress={() => setActiveTab('date')}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: activeTab === 'date' }}
                 >
-                  <CalendarIcon size={13} color={activeTab === 'date' ? '#061426' : '#8eb4c6'} />
-                  <Text className={`font-black text-xs ${activeTab === 'date' ? 'text-[#061426]' : 'text-[#8eb4c6]'}`}>Date</Text>
+                  <CalendarIcon size={13} color={activeTab === 'date' ? '#060B14' : '#94A3B8'} />
+                  <Text className={`font-extrabold text-xs ${activeTab === 'date' ? 'text-[#060B14]' : 'text-slate-400'}`}>Date</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  className={`flex-1 py-2 rounded-xl items-center flex-row justify-center gap-1.5 ${activeTab === 'time' ? 'bg-[#00f2fe]' : ''}`}
+                  className={`flex-1 py-2 rounded-xl items-center flex-row justify-center gap-1.5 ${activeTab === 'time' ? 'bg-[#00E5FF]' : ''}`}
                   onPress={() => setActiveTab('time')}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: activeTab === 'time' }}
                 >
-                  <ClockIcon size={13} color={activeTab === 'time' ? '#061426' : '#8eb4c6'} />
-                  <Text className={`font-black text-xs ${activeTab === 'time' ? 'text-[#061426]' : 'text-[#8eb4c6]'}`}>Time</Text>
+                  <ClockIcon size={13} color={activeTab === 'time' ? '#060B14' : '#94A3B8'} />
+                  <Text className={`font-extrabold text-xs ${activeTab === 'time' ? 'text-[#060B14]' : 'text-slate-400'}`}>Time</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
@@ -201,27 +201,27 @@ export default function DateTimePickerModal({
                   <TouchableOpacity
                     className={`w-9 h-9 rounded-xl border items-center justify-center ${
                       canGoPrevMonth
-                        ? 'bg-white/[0.06] border-white/[0.14]'
-                        : 'bg-white/[0.02] border-white/[0.06] opacity-35'
+                        ? 'bg-[#121D33] border-white/[0.12]'
+                        : 'bg-white/[0.02] border-white/[0.05] opacity-30'
                     }`}
                     onPress={() => shiftMonth(-1)}
                     disabled={!canGoPrevMonth}
                     accessibilityRole="button"
                     accessibilityLabel="Previous month"
                   >
-                    <Text className="text-white text-lg font-black leading-5">‹</Text>
+                    <Text className="text-white text-lg font-bold leading-5">‹</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    className="px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.12] flex-row items-center gap-1.5"
+                    className="px-3.5 py-2 rounded-xl bg-[#121D33] border border-white/[0.10] flex-row items-center gap-1.5"
                     onPress={() => setMonthSelectorOpen((prev) => !prev)}
                     accessibilityRole="button"
                     accessibilityLabel="Choose month and year"
                   >
-                    <Text className="text-white text-sm font-black">
+                    <Text className="text-white text-sm font-extrabold">
                       {MONTH_NAMES[viewMonth]} {viewYear}
                     </Text>
-                    <Text className="text-[#00f2fe] text-[10px] font-black">
+                    <Text className="text-[#00E5FF] text-[10px] font-bold">
                       {monthSelectorOpen ? '▲' : '▼'}
                     </Text>
                   </TouchableOpacity>
@@ -229,20 +229,20 @@ export default function DateTimePickerModal({
                   <TouchableOpacity
                     className={`w-9 h-9 rounded-xl border items-center justify-center ${
                       canGoNextMonth
-                        ? 'bg-white/[0.06] border-white/[0.14]'
-                        : 'bg-white/[0.02] border-white/[0.06] opacity-35'
+                        ? 'bg-[#121D33] border-white/[0.12]'
+                        : 'bg-white/[0.02] border-white/[0.05] opacity-30'
                     }`}
                     onPress={() => shiftMonth(1)}
                     disabled={!canGoNextMonth}
                     accessibilityRole="button"
                     accessibilityLabel="Next month"
                   >
-                    <Text className="text-white text-lg font-black leading-5">›</Text>
+                    <Text className="text-white text-lg font-bold leading-5">›</Text>
                   </TouchableOpacity>
                 </View>
 
                 {monthSelectorOpen ? (
-                  <View className="bg-[#061426] rounded-2xl p-3 border border-white/[0.1] mb-2">
+                  <View className="bg-[#080F1D] rounded-2xl p-3 border border-white/[0.08] mb-2">
                     {yearChoices.length > 1 ? (
                       <View className="flex-row gap-2 mb-3">
                         {yearChoices.map((year) => {
@@ -252,12 +252,12 @@ export default function DateTimePickerModal({
                               key={year}
                               className={`flex-1 py-2 rounded-xl items-center border ${
                                 active
-                                  ? 'bg-[#ff5e36] border-[#ff5e36]'
-                                  : 'bg-white/[0.05] border-white/[0.12]'
+                                  ? 'bg-[#FF5E36] border-[#FF5E36]'
+                                  : 'bg-[#121D33] border-white/[0.10]'
                               }`}
                               onPress={() => setViewYear(year)}
                             >
-                              <Text className="text-white font-black text-xs">{year}</Text>
+                              <Text className="text-white font-extrabold text-xs">{year}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -275,10 +275,10 @@ export default function DateTimePickerModal({
                               key={monthIdx}
                               className={`flex-1 py-2.5 rounded-xl items-center border ${
                                 active
-                                  ? 'bg-[#00f2fe] border-[#00f2fe]'
+                                  ? 'bg-[#00E5FF] border-[#00E5FF]'
                                   : disabled
-                                    ? 'bg-white/[0.02] border-white/[0.05] opacity-30'
-                                    : 'bg-white/[0.05] border-white/[0.12]'
+                                    ? 'bg-white/[0.02] border-white/[0.04] opacity-25'
+                                    : 'bg-[#121D33] border-white/[0.08]'
                               }`}
                               disabled={disabled}
                               onPress={() => {
@@ -286,7 +286,7 @@ export default function DateTimePickerModal({
                                 setMonthSelectorOpen(false);
                               }}
                             >
-                              <Text className={`font-black text-xs ${active ? 'text-[#061426]' : 'text-white'}`}>
+                              <Text className={`font-extrabold text-xs ${active ? 'text-[#060B14]' : 'text-white'}`}>
                                 {SHORT_MONTH_NAMES[monthIdx]}
                               </Text>
                             </TouchableOpacity>
@@ -296,12 +296,12 @@ export default function DateTimePickerModal({
                     ))}
                   </View>
                 ) : (
-                  <View className="bg-[#061426]/80 rounded-2xl p-2.5 border border-white/[0.08]">
+                  <View className="bg-[#080F1D] rounded-2xl p-2.5 border border-white/[0.08]">
                     {/* Weekday labels */}
                     <View className="flex-row mb-1.5">
                       {WEEKDAY_LABELS.map((dayName) => (
                         <View key={dayName} className="flex-1 items-center py-1">
-                          <Text className="text-[#8eb4c6] text-[11px] font-extrabold">{dayName}</Text>
+                          <Text className="text-slate-400 text-[11px] font-bold">{dayName}</Text>
                         </View>
                       ))}
                     </View>
@@ -319,11 +319,11 @@ export default function DateTimePickerModal({
                               <TouchableOpacity
                                 className={`h-10 rounded-xl items-center justify-center border ${
                                   selected
-                                    ? 'bg-[#00f2fe] border-[#00f2fe]'
+                                    ? 'bg-[#00E5FF] border-[#00E5FF]'
                                     : isToday
-                                      ? 'bg-[#00f2fe]/10 border-[#00f2fe]/55'
+                                      ? 'bg-[#00E5FF]/10 border-[#00E5FF]/50'
                                       : 'border-transparent'
-                                } ${disabled ? 'opacity-25' : !cell.inCurrentMonth ? 'opacity-40' : ''}`}
+                                } ${disabled ? 'opacity-20' : !cell.inCurrentMonth ? 'opacity-35' : ''}`}
                                 disabled={disabled}
                                 onPress={() => selectDateKey(cell.dateKey)}
                                 accessibilityRole="button"
@@ -331,18 +331,18 @@ export default function DateTimePickerModal({
                                 accessibilityState={{ selected, disabled }}
                               >
                                 <Text
-                                  className={`text-xs font-black ${
+                                  className={`text-xs font-extrabold ${
                                     selected
-                                      ? 'text-[#061426]'
+                                      ? 'text-[#060B14]'
                                       : isToday
-                                        ? 'text-[#00f2fe]'
-                                        : 'text-white'
+                                        ? 'text-[#00E5FF]'
+                                        : 'text-slate-100'
                                   }`}
                                 >
                                   {cell.day}
                                 </Text>
                                 {isToday && !selected ? (
-                                  <View className="w-1 h-1 rounded-full bg-[#00f2fe] mt-0.5" />
+                                  <View className="w-1 h-1 rounded-full bg-[#00E5FF] mt-0.5" />
                                 ) : null}
                               </TouchableOpacity>
                             </View>
@@ -356,7 +356,7 @@ export default function DateTimePickerModal({
             ) : (
               /* TIME PICKER VIEW */
               <View>
-                <Text className="text-[#c9e5f4] text-xs font-extrabold mb-2">Hour</Text>
+                <Text className="text-slate-300 text-xs font-bold mb-2">Hour</Text>
                 {HOUR_ROWS.map((row, rowIndex) => (
                   <View key={rowIndex} className="flex-row gap-1.5 mb-1.5">
                     {row.map((hour) => {
@@ -366,14 +366,14 @@ export default function DateTimePickerModal({
                           key={hour}
                           className={`flex-1 py-2.5 rounded-xl items-center border ${
                             selected
-                              ? 'bg-[#00f2fe] border-[#00f2fe]'
-                              : 'bg-white/[0.05] border-white/[0.12]'
+                              ? 'bg-[#00E5FF] border-[#00E5FF]'
+                              : 'bg-[#121D33] border-white/[0.08]'
                           }`}
                           onPress={() => updateTimePart(hour, parsedTime.minutes, parsedTime.period)}
                           accessibilityRole="button"
                           accessibilityState={{ selected }}
                         >
-                          <Text className={`font-black text-sm ${selected ? 'text-[#061426]' : 'text-white'}`}>
+                          <Text className={`font-extrabold text-sm ${selected ? 'text-[#060B14]' : 'text-white'}`}>
                             {hour}
                           </Text>
                         </TouchableOpacity>
@@ -382,7 +382,7 @@ export default function DateTimePickerModal({
                   </View>
                 ))}
 
-                <Text className="text-[#c9e5f4] text-xs font-extrabold mt-3 mb-2">Minutes</Text>
+                <Text className="text-slate-300 text-xs font-bold mt-3 mb-2">Minutes</Text>
                 {MINUTE_ROWS.map((row, rowIndex) => (
                   <View key={rowIndex} className="flex-row gap-1.5 mb-1.5">
                     {row.map((minutes) => {
@@ -392,14 +392,14 @@ export default function DateTimePickerModal({
                           key={minutes}
                           className={`flex-1 py-2.5 rounded-xl items-center border ${
                             selected
-                              ? 'bg-[#00f2fe] border-[#00f2fe]'
-                              : 'bg-white/[0.05] border-white/[0.12]'
+                              ? 'bg-[#00E5FF] border-[#00E5FF]'
+                              : 'bg-[#121D33] border-white/[0.08]'
                           }`}
                           onPress={() => updateTimePart(parsedTime.hour, minutes, parsedTime.period)}
                           accessibilityRole="button"
                           accessibilityState={{ selected }}
                         >
-                          <Text className={`font-black text-xs ${selected ? 'text-[#061426]' : 'text-white'}`}>
+                          <Text className={`font-extrabold text-xs ${selected ? 'text-[#060B14]' : 'text-white'}`}>
                             {minutes}
                           </Text>
                         </TouchableOpacity>
@@ -408,7 +408,7 @@ export default function DateTimePickerModal({
                   </View>
                 ))}
 
-                <Text className="text-[#c9e5f4] text-xs font-extrabold mt-3 mb-2">Period</Text>
+                <Text className="text-slate-300 text-xs font-bold mt-3 mb-2">Period</Text>
                 <View className="flex-row gap-2">
                   {PERIOD_OPTIONS.map((period) => {
                     const selected = parsedTime.period === period;
@@ -417,14 +417,14 @@ export default function DateTimePickerModal({
                         key={period}
                         className={`flex-1 py-2.5 rounded-xl items-center border ${
                           selected
-                            ? 'bg-[#ff5e36] border-[#ff5e36]'
-                            : 'bg-white/[0.05] border-white/[0.12]'
+                            ? 'bg-[#FF5E36] border-[#FF5E36]'
+                            : 'bg-[#121D33] border-white/[0.08]'
                         }`}
                         onPress={() => updateTimePart(parsedTime.hour, parsedTime.minutes, period)}
                         accessibilityRole="button"
                         accessibilityState={{ selected }}
                       >
-                        <Text className="text-white font-black text-sm">{period}</Text>
+                        <Text className="text-white font-extrabold text-sm">{period}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -435,18 +435,18 @@ export default function DateTimePickerModal({
             {/* Action Buttons */}
             <View className="flex-row gap-3 mt-5">
               <TouchableOpacity
-                className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.12] items-center"
+                className="flex-1 py-3.5 rounded-2xl bg-[#121D33] border border-white/[0.10] items-center"
                 onPress={onCancel}
                 accessibilityRole="button"
               >
-                <Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text>
+                <Text className="text-slate-200 font-bold text-sm">Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] border border-[#ff5e36]/60 items-center"
+                className="flex-1 py-3.5 rounded-2xl bg-[#FF5E36] items-center"
                 onPress={handleConfirm}
                 accessibilityRole="button"
               >
-                <Text className="text-white font-black text-sm">Apply</Text>
+                <Text className="text-white font-extrabold text-sm">Apply</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>

@@ -79,17 +79,17 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
     <View className="gap-2.5">
       {/* In-map specific search box */}
       <View className="relative z-20">
-        <View className="flex-row items-center gap-2 bg-[#061426] rounded-2xl px-3.5 py-2.5 border border-[#00f2fe]/30">
-          <SearchIcon size={15} color="#00f2fe" />
+        <View className="flex-row items-center gap-2 bg-[#121D33] rounded-2xl px-3.5 py-2.5 border border-white/[0.12]">
+          <SearchIcon size={15} color="#00E5FF" />
           <TextInput
-            className="flex-1 text-white text-xs font-bold p-0"
+            className="flex-1 text-white text-xs font-semibold p-0"
             placeholder="Search landmark, street, hall, or junction..."
-            placeholderTextColor="#688ca0"
+            placeholderTextColor="#64748B"
             value={query}
             onChangeText={setQuery}
           />
           {searching || resolving ? (
-            <ActivityIndicator size="small" color="#00f2fe" />
+            <ActivityIndicator size="small" color="#00E5FF" />
           ) : query ? (
             <TouchableOpacity
               onPress={() => {
@@ -100,13 +100,13 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
               accessibilityLabel="Clear map search"
               className="px-1.5 py-0.5"
             >
-              <Text className="text-[#8eb4c6] text-xs font-black">✕</Text>
+              <Text className="text-slate-400 text-xs font-bold">✕</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
         {suggestions.length > 0 ? (
-          <View className="mt-1.5 bg-[#071426] rounded-2xl border border-[#00f2fe]/30 overflow-hidden shadow-2xl">
+          <View className="mt-1.5 bg-[#0C1424] rounded-2xl border border-white/[0.12] overflow-hidden shadow-2xl">
             {suggestions.slice(0, 5).map((place, index) => (
               <TouchableOpacity
                 key={place.id}
@@ -116,21 +116,21 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
                 onPress={() => handlePickSuggestion(place)}
               >
                 <View className="mt-0.5">
-                  <PinIcon size={14} color="#00f2fe" />
+                  <PinIcon size={14} color="#00E5FF" />
                 </View>
                 <View className="flex-1 min-w-0">
                   <View className="flex-row items-center gap-1.5">
-                    <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
+                    <Text className="text-white text-xs font-bold flex-1" numberOfLines={1}>
                       {place.title}
                     </Text>
                     {place.category ? (
-                      <View className="bg-[#00f2fe]/15 px-1.5 py-0.5 rounded-md">
-                        <Text className="text-[#00f2fe] text-[9px] font-black">{place.category}</Text>
+                      <View className="bg-[#00E5FF]/15 px-1.5 py-0.5 rounded-md">
+                        <Text className="text-[#00E5FF] text-[9px] font-bold">{place.category}</Text>
                       </View>
                     ) : null}
                   </View>
                   {place.subtitle ? (
-                    <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                    <Text className="text-slate-400 text-[10px] mt-0.5 leading-4" numberOfLines={2}>
                       {place.subtitle}
                     </Text>
                   ) : null}
@@ -142,7 +142,7 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
       </View>
 
       {/* Interactive Map */}
-      <View className="overflow-hidden rounded-2xl border border-[#00f2fe]/30">
+      <View className="overflow-hidden rounded-2xl border border-white/[0.12]">
         <MapboxSurface
           height={height}
           centerCoordinate={coordinate}
@@ -170,13 +170,13 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
 
         <View
           pointerEvents="none"
-          className="absolute bottom-3 left-3 right-3 bg-[#071426]/95 rounded-xl px-3 py-2 border border-white/[0.15]"
+          className="absolute bottom-3 left-3 right-3 bg-[#0C1424]/95 rounded-xl px-3.5 py-2.5 border border-white/[0.12]"
         >
-          <Text className="text-white text-xs font-extrabold" numberOfLines={1}>
+          <Text className="text-white text-xs font-bold" numberOfLines={1}>
             {value?.label || 'Tap anywhere on the map to drop an exact pin'}
           </Text>
           {value?.subtitle && value.subtitle !== value.label ? (
-            <Text className="text-[#8eb4c6] text-[10px] mt-0.5" numberOfLines={1}>
+            <Text className="text-slate-400 text-[10px] mt-0.5" numberOfLines={1}>
               {value.subtitle}
             </Text>
           ) : null}

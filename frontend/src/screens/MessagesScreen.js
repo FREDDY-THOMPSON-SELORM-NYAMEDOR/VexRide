@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
+import Avatar from '../components/Avatar';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 import { ChatIcon } from '../components/Icons';
 import { getJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
 import { friendlyError, logError } from '../services/errorHandling';
-
-const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
 export default function MessagesScreen({ navigation, route }) {
   const [threads, setThreads] = useState([]);
@@ -41,7 +40,8 @@ export default function MessagesScreen({ navigation, route }) {
           rideRequestId: requestId,
           matchId: connection.match_id || connection.rideRequest?.matchId,
           title: connection.rideRequest?.destination || 'Shared ride',
-          subtitle: 'Group conversation',
+          subtitle: 'Group ride chat',
+          isGroup: true,
           request: connection.rideRequest
         });
       });
@@ -55,7 +55,8 @@ export default function MessagesScreen({ navigation, route }) {
         roomId: `match:${request.matchId}`,
         matchId: request.matchId,
         title: request.destination || 'Ride match',
-        subtitle: 'Ride conversation',
+        subtitle: 'Direct ride chat',
+        isGroup: false,
         request
       });
     });
@@ -93,24 +94,34 @@ export default function MessagesScreen({ navigation, route }) {
   }, [loadThreads, navigation]);
 
   return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
-      <View className="w-full max-w-2xl self-center py-2">
-        <View className="flex-row items-center gap-3 mb-5">
-          <View className="w-11 h-11 rounded-2xl bg-[#ff5e36]/15 border border-[#ff5e36]/40 items-center justify-center">
-            <ChatIcon size={20} color="#ff5e36" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-2xl font-black text-white">Messages</Text>
-            <Text className="text-[#8eb4c6] text-xs mt-1">Pick up where your ride conversations left off.</Text>
-          </View>
+    <ScreenLayout navigation={navigation} route={route}>
+      <View className="w-full py-1">
+        <View className="mb-5 px-0.5">
+          <Text className="text-2xl font-extrabold text-white tracking-tight">Messages</Text>
+          <Text className="text-slate-400 text-xs mt-1">Coordinate pickup spots and timing with your matched riders.</Text>
         </View>
 
-        {loading ? <ActivityIndicator color="#00f2fe" size="large" /> : null}
-        {error ? <Text className="text-[#ff8c73] text-sm mb-3">{error}</Text> : null}
+        {loading ? (
+          <View className="py-12 items-center">
+            <ActivityIndicator color="#00E5FF" size="large" />
+          </View>
+        ) : null}
+
+        {error ? (
+          <View className="bg-[#FF5E36]/15 border border-[#FF5E36]/35 rounded-2xl p-3.5 mb-4">
+            <Text className="text-[#FF9B83] text-xs font-semibold">{error}</Text>
+          </View>
+        ) : null}
+
         {!loading && !error && threads.length === 0 ? (
-          <View className="bg-[#0b172a]/95 border border-white/[0.1] rounded-3xl p-8 items-center">
-            <Text className="text-white font-black text-base">No ride conversations yet</Text>
-            <Text className="text-[#8eb4c6] text-xs text-center mt-2">Your chats will show up here when you connect with other riders.</Text>
+          <View className="bg-[#0C1424] border border-white/[0.08] rounded-3xl p-8 items-center">
+            <View className="w-12 h-12 rounded-2xl bg-[#121D33] border border-white/[0.08] items-center justify-center mb-3">
+              <ChatIcon size={20} color="#64748B" />
+            </View>
+            <Text className="text-white font-extrabold text-sm">No ride conversations yet</Text>
+            <Text className="text-slate-400 text-xs text-center mt-1 leading-5">
+              Once a rider accepts your request, your shared chat room will open here.
+            </Text>
           </View>
         ) : null}
 
@@ -118,22 +129,32 @@ export default function MessagesScreen({ navigation, route }) {
           <TouchableOpacity
             key={thread.roomId}
             accessibilityRole="button"
-            className="min-h-[72px] bg-[#0b172a]/95 border border-white/[0.1] rounded-2xl p-4 mb-3 flex-row items-center gap-3"
+            className="bg-[#0C1424] border border-white/[0.09] rounded-3xl p-4 mb-3 flex-row items-center gap-3.5 active:bg-[#121D33]"
             onPress={() => navigation.navigate('Chat', {
               matchId: thread.matchId,
               rideRequestId: thread.rideRequestId,
               request: thread.request
             })}
           >
-            <View className="w-11 h-11 rounded-2xl bg-[#00f2fe]/10 border border-[#00f2fe]/25 items-center justify-center">
-              <ChatIcon size={19} color="#00f2fe" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-white font-black text-sm" numberOfLines={1}>{thread.title}</Text>
-              <Text className="text-[#8eb4c6] text-xs mt-1">{thread.subtitle}</Text>
+            <Avatar
+              name={thread.title}
+              size={44}
+              color={thread.isGroup ? '#172542' : '#23192D'}
+              borderColor={thread.isGroup ? '#00E5FF' : '#FF5E36'}
+              borderWidth={1.5}
+            />
+            <View className="flex-1 min-w-0">
+              <Text className="text-white font-extrabold text-sm" numberOfLines={1}>{thread.title}</Text>
+              <View className="flex-row items-center gap-2 mt-1">
+                <View className={`px-2 py-0.5 rounded-md ${thread.isGroup ? 'bg-[#00E5FF]/12' : 'bg-[#FF5E36]/12'}`}>
+                  <Text className={`text-[10px] font-bold ${thread.isGroup ? 'text-[#00E5FF]' : 'text-[#FF9B83]'}`}>
+                    {thread.subtitle}
+                  </Text>
+                </View>
+              </View>
             </View>
             <ChatUnreadBadge roomId={thread.roomId} />
-            <Text className="text-[#00f2fe] text-2xl font-black">›</Text>
+            <Text className="text-slate-400 text-xl font-bold">›</Text>
           </TouchableOpacity>
         ))}
       </View>

@@ -71,9 +71,9 @@ export default function MapboxSurface({
 
   if (!MAPBOX_ACCESS_TOKEN) {
     return (
-      <View style={{ height }} className="items-center justify-center bg-[#0b172a] px-6">
-        <Text className="text-white text-base font-black text-center">Mapbox is almost ready</Text>
-        <Text className="text-[#9bb5c9] text-xs leading-5 text-center mt-2">
+      <View style={{ height }} className="items-center justify-center bg-[#0C1424] px-6">
+        <Text className="text-white text-base font-extrabold text-center">Mapbox is almost ready</Text>
+        <Text className="text-slate-400 text-xs leading-5 text-center mt-2">
           Add EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN to the frontend build environment to load the 3D map.
         </Text>
       </View>
@@ -82,8 +82,8 @@ export default function MapboxSurface({
 
   if (!ready) {
     return (
-      <View style={{ height }} className="items-center justify-center bg-[#0b172a]">
-        <Text className="text-[#9bb5c9] text-xs font-bold">Connecting to Mapbox…</Text>
+      <View style={{ height }} className="items-center justify-center bg-[#0C1424]">
+        <Text className="text-slate-400 text-xs font-bold">Loading 3D map…</Text>
       </View>
     );
   }

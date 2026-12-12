@@ -270,7 +270,7 @@ export default function MarketplaceMap({
   );
 
   return (
-    <View className="overflow-hidden rounded-3xl border border-[#00f2fe]/30 bg-[#0b172a]">
+    <View className="overflow-hidden rounded-3xl border border-white/[0.10] bg-[#0C1424] shadow-xl">
       <MapboxSurface
         height={height}
         centerCoordinate={initialCoordinate}
@@ -344,9 +344,9 @@ export default function MarketplaceMap({
           </MapboxGL.MarkerView>
         ) : null}
       </MapboxSurface>
-      <View className="flex-row items-center justify-between px-3 py-2 bg-[#0b172a]">
-        <Text className="text-[#9bb5c9] text-[9px] font-bold">LIVE RIDERS · GROUPS · ROUTE CORRIDORS</Text>
-        <Text className="text-[#00f2fe] text-[9px] font-black">3D MAP</Text>
+      <View className="flex-row items-center justify-between px-4 py-2.5 bg-[#0C1424] border-t border-white/[0.07]">
+        <Text className="text-slate-400 text-[10px] font-bold tracking-wider">LIVE RIDERS · CREWS · ROUTES</Text>
+        <Text className="text-[#00E5FF] text-[10px] font-extrabold">3D MAP</Text>
       </View>
     </View>
   );

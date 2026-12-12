@@ -23,8 +23,6 @@ import {
   getDefaultDepartureDateTime
 } from '../utils/dateTime';
 
-const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
-
 function resolveRestoredDepartureDate(savedDate, savedTime, now = new Date()) {
   if (savedDate) return savedDate;
   const todayKey = formatDateKey(now);
@@ -119,9 +117,7 @@ export default function FindRideScreen({ navigation, route }) {
     setLocationSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const proximity = activeLocationField === 'destination'
-          ? (originLocation || destinationLocation)
-          : (originLocation || destinationLocation);
+        const proximity = originLocation || destinationLocation;
         const suggestions = await searchSpecificPlaces(activeLocationValue.trim(), {
           proximity,
           sessionToken: placeSessionTokenRef.current,
@@ -303,7 +299,8 @@ export default function FindRideScreen({ navigation, route }) {
     }
 
     try {
-      setLoading(true); setError('');
+      setLoading(true);
+      setError('');
       const data = await postJson('/findRide', {
         origin: pickup,
         destination: dropoff,
@@ -336,15 +333,20 @@ export default function FindRideScreen({ navigation, route }) {
       await saveSearchSession(search);
       setActiveSearch(true);
       navigation.navigate('DiscoverRiders', { request: data.request });
-    } catch (err) { logError('Find ride', err); setError(friendlyError(err, 'Could not find a ride. Please try again.')); } finally { setLoading(false); }
+    } catch (err) {
+      logError('Find ride', err);
+      setError(friendlyError(err, 'Could not find a ride. Please try again.'));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleCancelSearch() {
     let savedSearch = null;
     try {
       savedSearch = await getSearchSession();
-    } catch (error) {
-      logError('Read search session', error);
+    } catch (readError) {
+      logError('Read search session', readError);
     }
     setActiveSearch(false);
     setError('');
@@ -371,263 +373,308 @@ export default function FindRideScreen({ navigation, route }) {
     setPickerTab(null);
   }
 
-  return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
-      <View className="flex-1 justify-center py-2">
-        <View className="w-full max-w-md self-center bg-[#0b172a]/95 rounded-3xl p-5 md:p-6 border border-[#00f2fe]/30 shadow-2xl backdrop-blur-xl">
+  function renderSuggestions(field) {
+    if (activeLocationField !== field || (!locationSearchLoading && locationSuggestions.length === 0)) {
+      return null;
+    }
+    const accentBadge = field === 'origin'
+      ? { bg: 'bg-[#00E5FF]/15', text: 'text-[#00E5FF]' }
+      : { bg: 'bg-[#FF5E36]/15', text: 'text-[#FF9B83]' };
 
-          {/* Header */}
-          <View className="flex-row items-center gap-3 mb-4">
-            <View className="w-10 h-10 rounded-2xl bg-[#00f2fe]/20 border border-[#00f2fe]/40 items-center justify-center flex-shrink-0">
-              <SearchIcon size={20} color="#00f2fe" />
+    return (
+      <View className="mt-2.5 border-t border-white/[0.08] pt-1">
+        {locationSearchLoading && locationSuggestions.length === 0 ? (
+          <View className="flex-row items-center gap-2 py-2.5">
+            <ActivityIndicator size="small" color="#00E5FF" />
+            <Text className="text-slate-400 text-xs font-medium">Finding specific landmarks & streets...</Text>
+          </View>
+        ) : null}
+        {locationSuggestions.map((place, index) => (
+          <TouchableOpacity
+            key={place.id}
+            className={`py-2.5 flex-row items-start gap-2.5 active:bg-white/[0.04] rounded-xl px-1 ${
+              index > 0 ? 'border-t border-white/[0.06]' : ''
+            }`}
+            onPress={() => selectLocation(place)}
+          >
+            <View className="mt-0.5">
+              <PinIcon size={13} color={field === 'origin' ? '#00E5FF' : '#FF5E36'} />
             </View>
             <View className="flex-1 min-w-0">
-              <Text className="text-xl font-black text-white">Where are we heading?</Text>
-              <Text className="text-[#8eb4c6] text-xs">Add your route and we’ll look for people going your way.</Text>
+              <View className="flex-row items-center gap-1.5">
+                <Text className="text-white text-xs font-bold flex-1" numberOfLines={1}>
+                  {place.title || place.label}
+                </Text>
+                {place.category ? (
+                  <View className={`${accentBadge.bg} px-1.5 py-0.5 rounded-md`}>
+                    <Text className={`${accentBadge.text} text-[9px] font-extrabold`}>{place.category}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {place.subtitle ? (
+                <Text className="text-slate-400 text-[10px] mt-0.5 leading-4" numberOfLines={2}>
+                  {place.subtitle}
+                </Text>
+              ) : null}
             </View>
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+  }
+
+  return (
+    <ScreenLayout navigation={navigation} route={route}>
+      <View className="w-full max-w-lg self-center py-1">
+
+        {/* Page Title */}
+        <View className="mb-5 px-0.5">
+          <Text className="text-2xl font-extrabold text-white tracking-tight">Find a shared ride</Text>
+          <Text className="text-slate-400 text-xs mt-1 leading-5">
+            Enter your exact pickup, destination, and departure window.
+          </Text>
+        </View>
+
+        {/* Connected Route Builder Card */}
+        <View className="bg-[#0C1424] rounded-3xl p-4 md:p-5 border border-white/[0.09] shadow-2xl mb-4">
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Route</Text>
+            <TouchableOpacity
+              className="px-3 py-1.5 rounded-full bg-[#121D33] border border-white/[0.10] active:bg-white/[0.08]"
+              onPress={swapLocations}
+              accessibilityRole="button"
+              accessibilityLabel="Swap pickup and destination"
+            >
+              <Text className="text-slate-200 text-[11px] font-bold">↕ Swap</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Visual Connected Route Card */}
-          <View className="bg-white/[0.04] p-4 rounded-2xl border border-white/[0.08] mb-4">
-            <View className="flex-row items-center gap-3 mb-3">
-              <PinIcon size={18} color="#00f2fe" />
-              <View className="flex-1 min-w-0 bg-[#061426]/70 rounded-xl border border-white/[0.14] px-3 py-2">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Pickup</Text>
-                <TextInput
-                  className="text-white font-extrabold text-sm md:text-base p-0 pt-1"
-                  placeholder="Where should we pick you up?"
-                  placeholderTextColor="#688ca0"
-                  value={origin}
-                  onChangeText={(value) => updateLocationText('origin', value)}
-                  onFocus={() => setActiveLocationField('origin')}
-                />
+          {/* Pickup Field with Visual Rail */}
+          <View className="flex-row items-stretch gap-3">
+            <View className="items-center pt-4">
+              <View className="w-3.5 h-3.5 rounded-full bg-[#00E5FF]/20 border-2 border-[#00E5FF] items-center justify-center">
+                <View className="w-1.5 h-1.5 rounded-full bg-[#00E5FF]" />
+              </View>
+              <View className="w-0.5 flex-1 bg-white/[0.14] my-1.5" />
+            </View>
+
+            <View className="flex-1 min-w-0 bg-[#121D33] rounded-2xl border border-white/[0.10] px-3.5 py-3 mb-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Pickup</Text>
+                {origin ? (
+                  <TouchableOpacity onPress={() => updateLocationText('origin', '')} className="px-1">
+                    <Text className="text-slate-400 text-[10px] font-bold">Clear</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <TextInput
+                className="text-white font-bold text-sm p-0 pt-1"
+                placeholder="Landmark, street, hall, or junction..."
+                placeholderTextColor="#64748B"
+                value={origin}
+                onChangeText={(value) => updateLocationText('origin', value)}
+                onFocus={() => setActiveLocationField('origin')}
+              />
+              {usingCurrentLocation ? (
+                <Text className="text-emerald-400 text-[10px] font-bold mt-1.5">● GPS pickup locked</Text>
+              ) : null}
+              {renderSuggestions('origin')}
+              <View className="flex-row flex-wrap gap-2 mt-2.5">
                 <TouchableOpacity
-                  className={`mt-2 self-start flex-row items-center gap-1.5 ${currentLocationLoading ? 'opacity-60' : ''}`}
+                  className={`px-2.5 py-1 rounded-lg bg-[#00E5FF]/10 border border-[#00E5FF]/20 ${currentLocationLoading ? 'opacity-60' : ''}`}
                   onPress={handleUseCurrentLocation}
                   disabled={currentLocationLoading}
                 >
-                  <Text className="text-[#00f2fe] text-[10px] font-black">
-                    {currentLocationLoading ? 'Getting your location...' : 'Use current location'}
+                  <Text className="text-[#00E5FF] text-[10px] font-bold">
+                    {currentLocationLoading ? 'Locating...' : '◎ Current GPS'}
                   </Text>
                 </TouchableOpacity>
-                {usingCurrentLocation ? <Text className="text-[#7ee787] text-[10px] font-bold mt-1">GPS origin selected</Text> : null}
-                {activeLocationField === 'origin' && (locationSearchLoading || locationSuggestions.length > 0) ? (
-                  <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSearchLoading && locationSuggestions.length === 0 ? (
-                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
-                    ) : null}
-                    {locationSuggestions.map((place, index) => (
-                      <TouchableOpacity
-                        key={place.id}
-                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
-                        onPress={() => selectLocation(place)}
-                      >
-                        <View className="flex-1 min-w-0">
-                          <View className="flex-row items-center gap-1.5">
-                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
-                              {place.title || place.label}
-                            </Text>
-                            {place.category ? (
-                              <View className="bg-[#00f2fe]/15 px-1.5 py-0.5 rounded-md">
-                                <Text className="text-[#00f2fe] text-[9px] font-black">{place.category}</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          {place.subtitle ? (
-                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
-                              {place.subtitle}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : null}
-                  <TouchableOpacity className="mt-1 self-start" onPress={() => setLocationPickerField('origin')}>
-                    <Text className="text-[#00f2fe] text-[10px] font-black">Pick on map</Text>
-                  </TouchableOpacity>
-              </View>
-            </View>
-
-            <View className="flex-row items-center justify-between ml-2 my-1">
-              <View className="h-4 w-0.5 bg-[#00f2fe]/40" />
-              <TouchableOpacity
-                className="min-h-10 px-3 rounded-xl bg-white/[0.05] border border-white/[0.12] items-center justify-center"
-                onPress={swapLocations}
-                accessibilityRole="button"
-                accessibilityLabel="Swap pickup and destination"
-              >
-                <Text className="text-[#c9e5f4] text-xs font-bold">↕ Swap</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View className="flex-row items-center gap-3">
-              <FlagIcon size={18} color="#ff5e36" />
-              <View className="flex-1 min-w-0 bg-[#061426]/70 rounded-xl border border-white/[0.14] px-3 py-2">
-                <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Drop-off</Text>
-                <TextInput
-                  className="text-white font-extrabold text-sm md:text-base p-0 pt-1"
-                  placeholder="Where are you going?"
-                  placeholderTextColor="#688ca0"
-                  value={destination}
-                  onChangeText={(value) => updateLocationText('destination', value)}
-                  onFocus={() => setActiveLocationField('destination')}
-                />
-                {activeLocationField === 'destination' && (locationSearchLoading || locationSuggestions.length > 0) ? (
-                  <View className="mt-2 border-t border-white/[0.1] pt-1">
-                    {locationSearchLoading && locationSuggestions.length === 0 ? (
-                      <Text className="text-[#8eb4c6] text-[11px] py-2">Finding specific places...</Text>
-                    ) : null}
-                    {locationSuggestions.map((place, index) => (
-                      <TouchableOpacity
-                        key={place.id}
-                        className={`py-2.5 flex-row items-start gap-2 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
-                        onPress={() => selectLocation(place)}
-                      >
-                        <View className="flex-1 min-w-0">
-                          <View className="flex-row items-center gap-1.5">
-                            <Text className="text-white text-xs font-extrabold flex-1" numberOfLines={1}>
-                              {place.title || place.label}
-                            </Text>
-                            {place.category ? (
-                              <View className="bg-[#ff5e36]/15 px-1.5 py-0.5 rounded-md">
-                                <Text className="text-[#ff8c73] text-[9px] font-black">{place.category}</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          {place.subtitle ? (
-                            <Text className="text-[#8eb4c6] text-[10px] mt-0.5 leading-4" numberOfLines={2}>
-                              {place.subtitle}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : null}
-                  <TouchableOpacity className="mt-1 self-start" onPress={() => setLocationPickerField('destination')}>
-                    <Text className="text-[#00f2fe] text-[10px] font-black">Pick on map</Text>
-                  </TouchableOpacity>
+                <TouchableOpacity
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08]"
+                  onPress={() => setLocationPickerField('origin')}
+                >
+                  <Text className="text-slate-300 text-[10px] font-bold">Pin on map</Text>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
 
-            <Modal
-              visible={Boolean(locationPickerField)}
-              transparent
-              animationType="fade"
-              onRequestClose={() => setLocationPickerField(null)}
-            >
-              <View className="flex-1 bg-[#050c1a]/85 items-center justify-center px-5">
-                <View className="w-full max-w-lg bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-5 shadow-2xl">
-                  <Text className="text-white text-lg font-black mb-1">Choose {locationPickerField === 'origin' ? 'pickup' : 'destination'} on map</Text>
-                  <Text className="text-[#8eb4c6] text-xs mb-4">Tap the map to choose this place.</Text>
-                  <LocationPickerMap
-                    value={locationPickerField === 'origin' ? originLocation : destinationLocation}
-                    proximity={originLocation || destinationLocation}
-                    onSelect={handleMapLocationSelect}
-                    onSelectPlace={handleMapPlaceSelect}
-                  />
-                  {locationLookupLoading ? <Text className="text-[#00f2fe] text-xs font-bold text-center mt-3">Finding the area and city...</Text> : null}
-                  <View className="flex-row gap-3 mt-4">
-                    <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.12] items-center" onPress={() => setLocationPickerField(null)}>
-                      <Text className="text-[#c9e5f4] font-extrabold text-sm">Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] border border-[#ff5e36]/60 items-center" onPress={() => setLocationPickerField(null)} disabled={locationLookupLoading}>
-                      <Text className="text-white font-black text-sm">Use this location</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+          {/* Drop-off Field */}
+          <View className="flex-row items-stretch gap-3">
+            <View className="items-center pt-4">
+              <View className="w-3.5 h-3.5 rounded-full bg-[#FF5E36]/20 border-2 border-[#FF5E36] items-center justify-center">
+                <View className="w-1.5 h-1.5 rounded-full bg-[#FF5E36]" />
               </View>
-            </Modal>
+            </View>
 
-          {/* Departure Date & Time */}
-          <View className="mb-5">
-            <Text className="text-[#c9e5f4] text-xs font-extrabold mb-1.5">When would you like to go?</Text>
-            <View className="flex-row gap-2.5">
-              <TouchableOpacity
-                className="flex-[1.35] bg-[#061426]/70 rounded-2xl px-3.5 py-3 border border-white/[0.16] flex-row items-center gap-2.5 active:border-[#00f2fe]"
-                onPress={() => openSchedulePicker('date')}
-                accessibilityRole="button"
-                accessibilityLabel="Choose departure date"
-              >
-                <CalendarIcon size={17} color="#00f2fe" />
-                <View className="flex-1 min-w-0">
-                  <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Date</Text>
-                  <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
-                    {formatDisplayDate(departureDate)}
-                  </Text>
-                </View>
-                <Text className="text-[#00f2fe] text-base font-black">›</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                className="flex-1 bg-[#061426]/70 rounded-2xl px-3.5 py-3 border border-white/[0.16] flex-row items-center gap-2.5 active:border-[#00f2fe]"
-                onPress={() => openSchedulePicker('time')}
-                accessibilityRole="button"
-                accessibilityLabel="Choose departure time"
-              >
-                <ClockIcon size={17} color="#00f2fe" />
-                <View className="flex-1 min-w-0">
-                  <Text className="text-[#8eb4c6] text-[10px] uppercase font-bold">Time</Text>
-                  <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
-                    {time || 'Choose time'}
-                  </Text>
-                </View>
-                <Text className="text-[#00f2fe] text-base font-black">›</Text>
-              </TouchableOpacity>
+            <View className="flex-1 min-w-0 bg-[#121D33] rounded-2xl border border-white/[0.10] px-3.5 py-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Drop-off</Text>
+                {destination ? (
+                  <TouchableOpacity onPress={() => updateLocationText('destination', '')} className="px-1">
+                    <Text className="text-slate-400 text-[10px] font-bold">Clear</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              <TextInput
+                className="text-white font-bold text-sm p-0 pt-1"
+                placeholder="Where are you heading?"
+                placeholderTextColor="#64748B"
+                value={destination}
+                onChangeText={(value) => updateLocationText('destination', value)}
+                onFocus={() => setActiveLocationField('destination')}
+              />
+              {renderSuggestions('destination')}
+              <View className="flex-row flex-wrap gap-2 mt-2.5">
+                <TouchableOpacity
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.08]"
+                  onPress={() => setLocationPickerField('destination')}
+                >
+                  <Text className="text-slate-300 text-[10px] font-bold">Pin on map</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-
-          <DateTimePickerModal
-            visible={Boolean(pickerTab)}
-            mode="datetime"
-            initialTab={pickerTab || 'date'}
-            title="Departure schedule"
-            subtitle="Pick the date and time you plan to leave"
-            dateValue={departureDate}
-            timeValue={time}
-            minDate={todayKey}
-            onCancel={() => setPickerTab(null)}
-            onConfirm={handleScheduleConfirm}
-          />
-
-          {/* Error Message */}
-          {error ? (
-            <View className="bg-[#ff5e36]/15 border border-[#ff5e36]/40 p-3 rounded-2xl mb-4">
-              <Text className="text-[#ff7a5c] font-bold text-xs text-center">{error}</Text>
-            </View>
-          ) : null}
-
-          {activeSearch ? (
-            <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 p-3 rounded-2xl mb-4 flex-row items-center gap-2">
-              <ActivityIndicator size="small" color="#ff5e36" />
-              <Text className="flex-1 text-[#c9e5f4] font-bold text-xs">
-                Your search is still active. You can switch screens and return here anytime.
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Submit Action */}
-          <TouchableOpacity
-            className={`py-3.5 rounded-2xl items-center shadow-xl flex-row justify-center gap-2 ${
-              loading || activeSearch ? 'bg-[#ff5e36]/50' : 'bg-[#ff5e36] border border-[#ff5e36]/60 active:scale-98'
-            }`}
-            onPress={activeSearch ? handleCancelSearch : handleFindRide}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="white" />
-            ) : (
-              <>
-                <Text className="text-white font-black text-sm md:text-base tracking-wide">
-                  {activeSearch ? 'Cancel search' : 'Find riders going my way'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-
         </View>
+
+        {/* Departure Schedule Card */}
+        <View className="bg-[#0C1424] rounded-3xl p-4 md:p-5 border border-white/[0.09] shadow-xl mb-5">
+          <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-3">Departure</Text>
+          <View className="flex-row gap-2.5">
+            <TouchableOpacity
+              className="flex-[1.35] bg-[#121D33] rounded-2xl px-3.5 py-3.5 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#00E5FF]"
+              onPress={() => openSchedulePicker('date')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose departure date"
+            >
+              <View className="w-8 h-8 rounded-xl bg-[#00E5FF]/10 items-center justify-center">
+                <CalendarIcon size={15} color="#00E5FF" />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Date</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
+                  {formatDisplayDate(departureDate)}
+                </Text>
+              </View>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              className="flex-1 bg-[#121D33] rounded-2xl px-3.5 py-3.5 border border-white/[0.10] flex-row items-center gap-2.5 active:border-[#00E5FF]"
+              onPress={() => openSchedulePicker('time')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose departure time"
+            >
+              <View className="w-8 h-8 rounded-xl bg-[#00E5FF]/10 items-center justify-center">
+                <ClockIcon size={15} color="#00E5FF" />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-slate-400 text-[10px] uppercase font-bold">Time</Text>
+                <Text className="text-white font-extrabold text-xs md:text-sm pt-0.5" numberOfLines={1}>
+                  {time || 'Choose'}
+                </Text>
+              </View>
+              <Text className="text-slate-400 text-base font-bold">›</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Map Location Picker Modal */}
+        <Modal
+          visible={Boolean(locationPickerField)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setLocationPickerField(null)}
+        >
+          <View className="flex-1 bg-black/80 items-center justify-center px-4">
+            <View className="w-full max-w-lg bg-[#0C1424] border border-white/[0.12] rounded-3xl p-5 shadow-2xl">
+              <Text className="text-white text-lg font-extrabold mb-0.5">
+                Set {locationPickerField === 'origin' ? 'pickup' : 'destination'}
+              </Text>
+              <Text className="text-slate-400 text-xs mb-3.5">
+                Search a landmark or tap anywhere on the map to place an exact pin.
+              </Text>
+              <LocationPickerMap
+                value={locationPickerField === 'origin' ? originLocation : destinationLocation}
+                proximity={originLocation || destinationLocation}
+                onSelect={handleMapLocationSelect}
+                onSelectPlace={handleMapPlaceSelect}
+              />
+              {locationLookupLoading ? (
+                <Text className="text-[#00E5FF] text-xs font-bold text-center mt-3">Identifying exact street...</Text>
+              ) : null}
+              <View className="flex-row gap-3 mt-4">
+                <TouchableOpacity
+                  className="flex-1 py-3.5 rounded-2xl bg-[#121D33] border border-white/[0.10] items-center"
+                  onPress={() => setLocationPickerField(null)}
+                >
+                  <Text className="text-slate-200 font-bold text-sm">Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="flex-1 py-3.5 rounded-2xl bg-[#FF5E36] items-center"
+                  onPress={() => setLocationPickerField(null)}
+                  disabled={locationLookupLoading}
+                >
+                  <Text className="text-white font-extrabold text-sm">Confirm location</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <DateTimePickerModal
+          visible={Boolean(pickerTab)}
+          mode="datetime"
+          initialTab={pickerTab || 'date'}
+          title="Departure schedule"
+          subtitle="Pick the date and time you plan to leave"
+          dateValue={departureDate}
+          timeValue={time}
+          minDate={todayKey}
+          onCancel={() => setPickerTab(null)}
+          onConfirm={handleScheduleConfirm}
+        />
+
+        {/* Error Message */}
+        {error ? (
+          <View className="bg-[#FF5E36]/15 border border-[#FF5E36]/35 p-3.5 rounded-2xl mb-4">
+            <Text className="text-[#FF9B83] font-semibold text-xs text-center">{error}</Text>
+          </View>
+        ) : null}
+
+        {activeSearch ? (
+          <View className="bg-[#00E5FF]/10 border border-[#00E5FF]/25 p-3.5 rounded-2xl mb-4 flex-row items-center gap-3">
+            <ActivityIndicator size="small" color="#00E5FF" />
+            <Text className="flex-1 text-slate-200 font-semibold text-xs leading-4">
+              Your search is live. You can explore matches or cancel anytime.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Submit Action */}
+        <TouchableOpacity
+          className={`py-4 rounded-2xl items-center shadow-xl flex-row justify-center gap-2 ${
+            loading
+              ? 'bg-[#FF5E36]/50'
+              : activeSearch
+                ? 'bg-[#121D33] border border-[#FF5E36]/50'
+                : 'bg-[#FF5E36] active:opacity-90'
+          }`}
+          onPress={activeSearch ? handleCancelSearch : handleFindRide}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="white" />
+          ) : (
+            <>
+              {!activeSearch ? <SearchIcon size={17} color="#ffffff" /> : null}
+              <Text className={`font-extrabold text-sm md:text-base tracking-wide ${activeSearch ? 'text-[#FF9B83]' : 'text-white'}`}>
+                {activeSearch ? 'Cancel active search' : 'Find riders going my way'}
+              </Text>
+            </>
+          )}
+        </TouchableOpacity>
+
       </View>
     </ScreenLayout>
   );

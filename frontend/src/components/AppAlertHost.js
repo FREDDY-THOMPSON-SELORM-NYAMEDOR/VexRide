@@ -32,12 +32,12 @@ export default function AppAlertHost() {
       onRequestClose={handleBackDismiss}
     >
       <View className="flex-1 bg-black/75 items-center justify-center px-5">
-        <View className="w-full max-w-sm bg-[#0b172a] border border-[#00f2fe]/35 rounded-3xl p-6 shadow-2xl">
-          <Text className="text-white text-lg font-black">{currentAlert?.title}</Text>
+        <View className="w-full max-w-sm bg-[#0C1424] border border-white/[0.12] rounded-3xl p-6 shadow-2xl">
+          <Text className="text-white text-lg font-extrabold">{currentAlert?.title}</Text>
           {currentAlert?.message ? (
-            <Text className="text-[#c9e5f4] text-sm leading-5 mt-2">{currentAlert.message}</Text>
+            <Text className="text-slate-300 text-sm leading-5 mt-2">{currentAlert.message}</Text>
           ) : null}
-          <View className={`mt-5 gap-2.5 ${currentAlert?.buttons?.length === 2 ? 'flex-row' : 'flex-col'}`}>
+          <View className={`mt-6 gap-2.5 ${currentAlert?.buttons?.length === 2 ? 'flex-row' : 'flex-col'}`}>
             {(currentAlert?.buttons || []).map((button, index) => {
               const isCancel = button.style === 'cancel';
               const isDestructive = button.style === 'destructive';
@@ -51,20 +51,20 @@ export default function AppAlertHost() {
                   accessibilityRole="button"
                   className={`py-3.5 px-4 rounded-2xl items-center ${currentAlert.buttons.length === 2 ? 'flex-1' : 'w-full'} ${
                     isDestructive
-                      ? 'bg-[#ff5e36]'
+                      ? 'bg-[#FF5E36]'
                       : isPrimary
-                        ? 'bg-[#00f2fe]'
-                        : 'bg-white/[0.08] border border-white/[0.15]'
+                        ? 'bg-[#00E5FF]'
+                        : 'bg-[#121D33] border border-white/[0.10]'
                   }`}
                   onPress={() => dismiss(button)}
                 >
                   <Text
-                    className={`font-black text-xs text-center ${
+                    className={`font-extrabold text-xs text-center ${
                       isPrimary
-                        ? 'text-[#061426]'
+                        ? 'text-[#060B14]'
                         : isDestructive
                           ? 'text-white'
-                          : 'text-[#c9e5f4]'
+                          : 'text-slate-200'
                     }`}
                   >
                     {button.text || 'OK'}
