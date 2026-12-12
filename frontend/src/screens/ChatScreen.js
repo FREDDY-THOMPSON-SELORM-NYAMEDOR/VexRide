@@ -6,7 +6,7 @@ import Avatar from '../components/Avatar';
 import { getStoredUser } from '../services/user';
 import { joinChatRoom, joinUser, markMessageSeen, onSocket, onSocketConnect, sendChatMessage, sendTypingStart, sendTypingStop, socket } from '../services/socket';
 import { getChatRoomId, isActiveChatMatch, resetUnread, setActiveChatMatchId } from '../services/chatBadge';
-import { ArrowRightIcon } from '../components/Icons';
+import { ArrowRightIcon, CheckDoubleIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
 
 export default function ChatScreen({ navigation, route }) {
@@ -263,7 +263,10 @@ export default function ChatScreen({ navigation, route }) {
                         {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
                       </Text>
                       {isOwnMessage && item.seen ? (
-                        <Text className="text-[10px] font-extrabold text-white/90">✓✓ Seen</Text>
+                        <View className="flex-row items-center gap-1">
+                          <CheckDoubleIcon size={12} color="rgba(255,255,255,0.9)" />
+                          <Text className="text-[10px] font-extrabold text-white/90">Seen</Text>
+                        </View>
                       ) : null}
                     </View>
                   </View>

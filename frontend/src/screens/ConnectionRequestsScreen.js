@@ -7,7 +7,7 @@ import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
 import { friendlyError, logError } from '../services/errorHandling';
 import { showAlert } from '../services/alert';
-import { PinIcon, FlagIcon, ClockIcon, UsersIcon } from '../components/Icons';
+import { PinIcon, FlagIcon, ClockIcon, UsersIcon, StarIcon } from '../components/Icons';
 
 function formatTime(value) {
   if (!value) return 'Time not set';
@@ -135,10 +135,18 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
                 <Avatar name={requester.name || 'Rider'} size={46} color="#172542" borderColor="#00E5FF" borderWidth={1.5} />
                 <View className="flex-1 min-w-0">
                   <Text className="text-white text-base font-extrabold" numberOfLines={1}>{requester.name || 'VEX rider'}</Text>
-                  <Text className="text-slate-400 text-xs mt-0.5">
-                    {requester.verified ? 'Verified rider' : 'Rider'}
-                    {requester.rating ? ` • ★ ${requester.rating}` : ''}
-                  </Text>
+                  <View className="flex-row items-center gap-1.5 mt-0.5">
+                    <Text className="text-slate-400 text-xs">
+                      {requester.verified ? 'Verified rider' : 'Rider'}
+                    </Text>
+                    {requester.rating ? (
+                      <View className="flex-row items-center gap-1">
+                        <Text className="text-slate-500 text-xs">•</Text>
+                        <StarIcon size={11} color="#FBBF24" />
+                        <Text className="text-slate-300 text-xs font-semibold">{requester.rating}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               </View>
 

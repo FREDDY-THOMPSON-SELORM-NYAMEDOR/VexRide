@@ -272,7 +272,7 @@ export default function RideTrackingScreen({ navigation, route }) {
 
                   <View className="flex-row gap-2">
                     <TouchableOpacity
-                      className={`flex-1 py-3 rounded-2xl items-center border ${
+                      className={`flex-1 py-3 rounded-2xl items-center justify-center flex-row gap-1.5 border ${
                         completedByUser
                           ? 'border-emerald-400/25 bg-emerald-400/10'
                           : 'border-emerald-400/40 bg-emerald-400/15'
@@ -280,8 +280,9 @@ export default function RideTrackingScreen({ navigation, route }) {
                       onPress={() => handleCompleteRide(ride)}
                       disabled={completedByUser}
                     >
+                      {completedByUser ? <CheckIcon size={14} color="#6EE7B7" /> : null}
                       <Text className="text-emerald-300 font-extrabold text-xs">
-                        {completedByUser ? 'Completed ✓' : 'Mark Complete'}
+                        {completedByUser ? 'Completed' : 'Mark Complete'}
                       </Text>
                     </TouchableOpacity>
 

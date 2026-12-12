@@ -4,7 +4,7 @@ import { postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { clearSearchSession, getSearchSession, saveSearchSession } from '../services/searchSession';
-import { SearchIcon, PinIcon, FlagIcon, CalendarIcon, ClockIcon } from '../components/Icons';
+import { SearchIcon, PinIcon, CalendarIcon, ClockIcon, SwapIcon, CrosshairIcon, ChevronRightIcon } from '../components/Icons';
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
 import { friendlyError, logError } from '../services/errorHandling';
@@ -440,12 +440,13 @@ export default function FindRideScreen({ navigation, route }) {
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Route</Text>
             <TouchableOpacity
-              className="px-3 py-1.5 rounded-full bg-[#121D33] border border-white/[0.10] active:bg-white/[0.08]"
+              className="px-3 py-1.5 rounded-full bg-[#121D33] border border-white/[0.10] active:bg-white/[0.08] flex-row items-center gap-1.5"
               onPress={swapLocations}
               accessibilityRole="button"
               accessibilityLabel="Swap pickup and destination"
             >
-              <Text className="text-slate-200 text-[11px] font-bold">↕ Swap</Text>
+              <SwapIcon size={13} color="#00E5FF" />
+              <Text className="text-slate-200 text-[11px] font-bold">Swap</Text>
             </TouchableOpacity>
           </View>
 
@@ -476,17 +477,21 @@ export default function FindRideScreen({ navigation, route }) {
                 onFocus={() => setActiveLocationField('origin')}
               />
               {usingCurrentLocation ? (
-                <Text className="text-emerald-400 text-[10px] font-bold mt-1.5">● GPS pickup locked</Text>
+                <View className="flex-row items-center gap-1.5 mt-1.5">
+                  <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <Text className="text-emerald-400 text-[10px] font-bold">GPS pickup locked</Text>
+                </View>
               ) : null}
               {renderSuggestions('origin')}
               <View className="flex-row flex-wrap gap-2 mt-2.5">
                 <TouchableOpacity
-                  className={`px-2.5 py-1 rounded-lg bg-[#00E5FF]/10 border border-[#00E5FF]/20 ${currentLocationLoading ? 'opacity-60' : ''}`}
+                  className={`px-2.5 py-1 rounded-lg bg-[#00E5FF]/10 border border-[#00E5FF]/20 flex-row items-center gap-1.5 ${currentLocationLoading ? 'opacity-60' : ''}`}
                   onPress={handleUseCurrentLocation}
                   disabled={currentLocationLoading}
                 >
+                  <CrosshairIcon size={12} color="#00E5FF" />
                   <Text className="text-[#00E5FF] text-[10px] font-bold">
-                    {currentLocationLoading ? 'Locating...' : '◎ Current GPS'}
+                    {currentLocationLoading ? 'Locating...' : 'Current GPS'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -556,7 +561,7 @@ export default function FindRideScreen({ navigation, route }) {
                   {formatDisplayDate(departureDate)}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -574,7 +579,7 @@ export default function FindRideScreen({ navigation, route }) {
                   {time || 'Choose'}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
           </View>
         </View>

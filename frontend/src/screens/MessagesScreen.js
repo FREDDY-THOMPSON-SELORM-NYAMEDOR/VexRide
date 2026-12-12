@@ -3,7 +3,7 @@ import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
 import Avatar from '../components/Avatar';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
-import { ChatIcon } from '../components/Icons';
+import { ChatIcon, ChevronRightIcon } from '../components/Icons';
 import { getJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
@@ -154,7 +154,7 @@ export default function MessagesScreen({ navigation, route }) {
               </View>
             </View>
             <ChatUnreadBadge roomId={thread.roomId} />
-            <Text className="text-slate-400 text-xl font-bold">›</Text>
+            <ChevronRightIcon size={18} color="#94A3B8" />
           </TouchableOpacity>
         ))}
       </View>

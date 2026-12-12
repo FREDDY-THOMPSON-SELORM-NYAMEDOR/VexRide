@@ -2,11 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import LogoutConfirm from '../components/LogoutConfirm';
-import Avatar from '../components/Avatar';
 import { onSocket } from '../services/socket';
 import { getStoredUser, logoutUser } from '../services/user';
 import ScreenLayout from '../components/ScreenLayout';
-import { SearchIcon, PlusIcon, GroupsIcon, LogoutIcon, ZapIcon, CarIcon, TrackingIcon, UsersIcon, ArrowRightIcon } from '../components/Icons';
+import { SearchIcon, PlusIcon, GroupsIcon, LogoutIcon, ZapIcon, CarIcon, TrackingIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
 
 export default function HomeScreen({ navigation, route }) {
@@ -35,12 +34,12 @@ export default function HomeScreen({ navigation, route }) {
 
   useEffect(() => {
     const cleanups = [
-      onSocket('rideMatched', ({ origin, destination }) => setAlerts((prev) => [`Live match: ${origin} → ${destination}`, ...prev].slice(0, 5))),
+      onSocket('rideMatched', ({ origin, destination }) => setAlerts((prev) => [`Live Match: ${origin} → ${destination}`, ...prev].slice(0, 5))),
       onSocket('connectionRequested', ({ requester }) => setAlerts((prev) => [`${requester?.name || 'A rider'} wants to join your ride`, ...prev].slice(0, 5))),
-      onSocket('connectionAccepted', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} accepted a join request`, ...prev].slice(0, 5))),
-      onSocket('connectionDeclined', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} declined a join request`, ...prev].slice(0, 5))),
-      onSocket('groupCreated', ({ group }) => setAlerts((prev) => [`New crew: ${group.origin} → ${group.location}`, ...prev].slice(0, 5))),
-      onSocket('groupRideBooked', ({ ride }) => setAlerts((prev) => [`Ride booked: ${ride.provider} arrives in ${ride.eta}`, ...prev].slice(0, 5)))
+      onSocket('connectionAccepted', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} accepted a request to join`, ...prev].slice(0, 5))),
+      onSocket('connectionDeclined', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} declined a request to join`, ...prev].slice(0, 5))),
+      onSocket('groupCreated', ({ group }) => setAlerts((prev) => [`New Crew: ${group.origin} → ${group.location}`, ...prev].slice(0, 5))),
+      onSocket('groupRideBooked', ({ ride }) => setAlerts((prev) => [`Ride Booked: ${ride.provider} arrives in ${ride.eta}`, ...prev].slice(0, 5)))
     ];
     return () => cleanups.forEach((fn) => fn());
   }, []);
@@ -55,206 +54,155 @@ export default function HomeScreen({ navigation, route }) {
     }
   }
 
-  const firstName = currentUser?.name ? currentUser.name.trim().split(/\s+/)[0] : '';
-
-  const headerAction = currentUser ? (
-    <LogoutConfirm
-      onLogout={handleLogout}
-      loading={loggingOut}
-      renderTrigger={({ open, disabled }) => (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-          className="bg-[#0E1729] px-3 py-2 rounded-full border border-white/[0.10] flex-row items-center gap-1.5"
-          onPress={open}
-          disabled={disabled}
-        >
-          {disabled ? (
-            <ActivityIndicator color="#FF5E36" size="small" />
-          ) : (
-            <>
-              <LogoutIcon size={13} color="#FF5E36" />
-              <Text className="text-slate-300 font-bold text-xs">Sign out</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      )}
-    />
-  ) : !loadingProfile ? (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel="Sign in"
-      className="bg-[#00E5FF] px-4 py-2 rounded-full"
-      onPress={() => navigation.navigate('Auth')}
-    >
-      <Text className="text-[#060B14] font-extrabold text-xs">Sign in</Text>
-    </TouchableOpacity>
-  ) : null;
+  const initial = currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U';
 
   return (
-    <ScreenLayout navigation={navigation} route={route} headerRight={headerAction}>
-      <View className="flex-1 w-full">
+    <ScreenLayout navigation={navigation} route={route}>
+      <View className="flex-1 w-full max-w-2xl self-center">
 
-        {/* Greeting Strip */}
-        <View className="flex-row items-center gap-3 mb-5 px-0.5">
+        <View className="bg-[#0b172a]/95 rounded-3xl p-4 mb-4 border border-[#00f2fe]/20 shadow-xl flex-col sm:flex-row justify-between items-center gap-3 backdrop-blur-xl">
           {currentUser ? (
             <>
-              <Avatar name={currentUser.name} size={44} color="#0F2942" borderColor="#00E5FF" borderWidth={2} />
-              <View className="flex-1 min-w-0">
-                <Text className="text-slate-400 text-xs font-semibold">Welcome back</Text>
-                <Text className="text-white text-xl font-extrabold tracking-tight" numberOfLines={1}>
-                  {firstName || currentUser.name}
-                </Text>
+              <View className="flex-row items-center gap-3 flex-1 min-w-0 mr-2">
+                <View className="w-11 h-11 rounded-2xl bg-[#00f2fe]/20 border border-[#00f2fe]/50 items-center justify-center shadow-md flex-shrink-0">
+                  <Text className="text-[#00f2fe] font-black text-lg">{initial}</Text>
+                </View>
+                <View className="flex-1 min-w-0">
+                  <Text className="text-white text-base font-extrabold" numberOfLines={1}>{currentUser.name}</Text>
+                  <Text className="text-[#8eb4c6] text-xs font-semibold" numberOfLines={1}>{currentUser.email}</Text>
+                </View>
               </View>
+              <LogoutConfirm onLogout={handleLogout} loading={loggingOut} renderTrigger={({ open, disabled }) => (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Log out"
+                  className="self-end sm:self-auto bg-[#ff5e36]/15 px-3.5 py-2 rounded-2xl border border-[#ff5e36]/40 flex-row items-center gap-1.5 flex-shrink-0"
+                  onPress={open}
+                  disabled={disabled}
+                >
+                  {disabled ? (
+                    <ActivityIndicator color="#ff5e36" size="small" />
+                  ) : (
+                    <>
+                      <LogoutIcon size={14} color="#ff5e36" />
+                      <Text className="text-[#ff5e36] font-bold text-xs">Logout</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )} />
             </>
           ) : (
-            <View className="flex-1">
-              <Text className="text-slate-400 text-xs font-semibold">
-                {loadingProfile ? 'Checking session...' : 'Guest preview'}
-              </Text>
-              <Text className="text-white text-xl font-extrabold tracking-tight">
-                Ready to ride smarter?
-              </Text>
-            </View>
+            <>
+              <View className="flex-1 self-start">
+                <Text className="text-white text-base font-extrabold">
+                  {loadingProfile ? 'Loading profile…' : 'You’re not signed in'}
+                </Text>
+                <Text className="text-[#8eb4c6] text-xs font-semibold mt-1">
+                  {loadingProfile ? 'Checking your account' : 'Sign in to manage your rides'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Log in"
+                className="self-end sm:self-auto bg-[#00f2fe] px-5 py-2.5 rounded-2xl"
+                onPress={() => navigation.navigate('Auth')}
+              >
+                <Text className="text-[#050c1a] font-black text-sm">Log in</Text>
+              </TouchableOpacity>
+            </>
           )}
         </View>
 
-        {/* Hero "Where To?" Launch Card */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => navigation.navigate('FindRide')}
-          accessibilityRole="button"
-          accessibilityLabel="Where are you heading? Tap to find riders"
-          className="w-full rounded-3xl overflow-hidden mb-5 bg-[#0C1424] border border-white/[0.10] shadow-2xl"
-        >
-          <View className="h-1 w-full bg-[#00E5FF]" />
-          <View className="p-5">
-            <View className="flex-row items-center justify-between mb-3">
-              <View className="bg-[#00E5FF]/[0.12] px-2.5 py-1 rounded-full border border-[#00E5FF]/25 flex-row items-center gap-1.5">
-                <View className="w-1.5 h-1.5 rounded-full bg-[#00E5FF]" />
-                <Text className="text-[#00E5FF] font-extrabold text-[10px] uppercase tracking-widest">Ride Together</Text>
-              </View>
-              <Text className="text-slate-400 text-[11px] font-semibold">Split fares • Live GPS</Text>
-            </View>
-
-            <Text className="text-2xl font-extrabold text-white tracking-tight">
-              Where are you heading?
-            </Text>
-            <Text className="text-slate-400 text-xs leading-5 mt-1 mb-4">
-              Match with verified riders traveling the same corridor and cut your trip cost.
-            </Text>
-
-            {/* Tactile Search Bar Launch Trigger */}
-            <View className="bg-[#121D33] border border-white/[0.12] rounded-2xl px-4 py-3.5 flex-row items-center gap-3">
-              <View className="w-2.5 h-2.5 rounded-full bg-[#00E5FF]" />
-              <Text className="flex-1 text-slate-300 font-semibold text-sm">
-                Enter pickup & destination...
-              </Text>
-              <View className="w-8 h-8 rounded-xl bg-[#FF5E36] items-center justify-center">
-                <ArrowRightIcon size={15} color="#ffffff" />
-              </View>
+        {/* Hero Card */}
+        <View className="w-full rounded-3xl overflow-hidden mb-5 border border-[#00f2fe]/30 shadow-2xl bg-[#0b172a]/95 p-5 md:p-6 backdrop-blur-xl">
+          <View className="flex-row items-center gap-2 mb-2">
+            <View className="bg-[#00f2fe]/20 px-2.5 py-1 rounded-full border border-[#00f2fe]/40 flex-row items-center gap-1">
+              <Text className="text-[#00f2fe] font-black text-[10px] uppercase tracking-widest">Ride together</Text>
             </View>
           </View>
+          <Text className="text-2xl font-black text-white mb-1 tracking-tight">Going somewhere?</Text>
+          <Text className="text-[#ccebf5] text-xs leading-5">Share your route and meet riders heading the same way.</Text>
+        </View>
+
+        {/* Quick Action Buttons */}
+        <Text className="text-white text-base font-black mb-3 tracking-wide">Let’s get you moving</Text>
+        <View className="mb-5 flex-col sm:flex-row gap-3">
+          <TouchableOpacity
+            className="flex-1 bg-[#00f2fe] p-4 rounded-2xl items-center justify-center shadow-lg border border-[#00f2fe]/50 active:scale-95 transition-all flex-row sm:flex-col gap-2 sm:gap-1"
+            onPress={() => navigation.navigate('FindRide')}
+            activeOpacity={0.8}
+          >
+            <SearchIcon size={20} color="#050c1a" />
+            <View className="items-start sm:items-center">
+              <Text className="text-[#050c1a] font-black text-base">Find riders going my way</Text>
+              <Text className="text-[#050c1a]/70 font-semibold text-[10px]">Share a route and travel together</Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            className="flex-1 bg-[#ff5e36] p-4 rounded-2xl items-center justify-center shadow-lg border border-[#ff5e36]/50 active:scale-95 transition-all flex-row sm:flex-col gap-2 sm:gap-1"
+            onPress={() => navigation.navigate('CreateGroup')}
+            activeOpacity={0.8}
+          >
+            <PlusIcon size={20} color="#ffffff" />
+            <View className="items-start sm:items-center">
+              <Text className="text-white font-black text-base">Plan a group ride</Text>
+              <Text className="text-white/80 font-semibold text-[10px]">Bring your people along</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          className="w-full bg-[#0b172a]/95 border border-[#00f2fe]/40 p-4 rounded-2xl items-center justify-center flex-row gap-2.5 active:bg-[#00f2fe]/10 transition-all shadow-md mb-6 backdrop-blur-xl"
+          onPress={() => navigation.navigate('BrowseGroups')}
+          activeOpacity={0.8}
+        >
+          <GroupsIcon size={18} color="#00f2fe" />
+          <Text className="text-[#00f2fe] font-extrabold text-base">Browse group rides</Text>
         </TouchableOpacity>
 
-        {/* 2x2 Bento Quick Actions */}
-        <View className="flex-row items-center justify-between mb-3 px-0.5">
-          <Text className="text-white text-sm font-extrabold tracking-wide">Quick Actions</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('TrackingHub')}>
-            <Text className="text-[#00E5FF] text-xs font-bold">My rides ›</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          className="w-full bg-[#0b172a]/95 border border-[#ff5e36]/40 p-4 rounded-2xl items-center justify-center flex-row gap-2.5 active:bg-[#ff5e36]/10 transition-all shadow-md mb-6 backdrop-blur-xl"
+          onPress={() => navigation.navigate('ConnectionRequests')}
+          activeOpacity={0.8}
+        >
+          <SearchIcon size={18} color="#ff5e36" />
+          <Text className="text-[#ff8c73] font-extrabold text-base">Rider requests</Text>
+        </TouchableOpacity>
 
-        <View className="flex-row gap-3 mb-3">
-          <TouchableOpacity
-            className="flex-1 bg-[#0C1424] border border-white/[0.09] rounded-3xl p-4 active:bg-[#121D33]"
-            onPress={() => navigation.navigate('FindRide')}
-            activeOpacity={0.85}
-          >
-            <View className="w-10 h-10 rounded-2xl bg-[#00E5FF]/[0.14] border border-[#00E5FF]/25 items-center justify-center mb-3">
-              <SearchIcon size={18} color="#00E5FF" />
-            </View>
-            <Text className="text-white font-extrabold text-sm">Find Riders</Text>
-            <Text className="text-slate-400 text-[11px] leading-4 mt-1">
-              Share your route and match nearby
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            className="flex-1 bg-[#0C1424] border border-white/[0.09] rounded-3xl p-4 active:bg-[#121D33]"
-            onPress={() => navigation.navigate('CreateGroup')}
-            activeOpacity={0.85}
-          >
-            <View className="w-10 h-10 rounded-2xl bg-[#FF5E36]/[0.15] border border-[#FF5E36]/30 items-center justify-center mb-3">
-              <PlusIcon size={18} color="#FF5E36" />
-            </View>
-            <Text className="text-white font-extrabold text-sm">Plan a Crew</Text>
-            <Text className="text-slate-400 text-[11px] leading-4 mt-1">
-              Schedule a group ride and split fare
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View className="flex-row gap-3 mb-6">
-          <TouchableOpacity
-            className="flex-1 bg-[#0C1424] border border-white/[0.09] rounded-3xl p-4 active:bg-[#121D33]"
-            onPress={() => navigation.navigate('BrowseGroups')}
-            activeOpacity={0.85}
-          >
-            <View className="w-10 h-10 rounded-2xl bg-emerald-400/[0.12] border border-emerald-400/25 items-center justify-center mb-3">
-              <GroupsIcon size={18} color="#34D399" />
-            </View>
-            <Text className="text-white font-extrabold text-sm">Live Crews</Text>
-            <Text className="text-slate-400 text-[11px] leading-4 mt-1">
-              Browse open group trips
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            className="flex-1 bg-[#0C1424] border border-white/[0.09] rounded-3xl p-4 active:bg-[#121D33]"
-            onPress={() => navigation.navigate('ConnectionRequests')}
-            activeOpacity={0.85}
-          >
-            <View className="w-10 h-10 rounded-2xl bg-amber-400/[0.12] border border-amber-400/25 items-center justify-center mb-3">
-              <UsersIcon size={18} color="#FBBF24" />
-            </View>
-            <Text className="text-white font-extrabold text-sm">Requests</Text>
-            <Text className="text-slate-400 text-[11px] leading-4 mt-1">
-              Review riders asking to join
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          className="w-full bg-[#0b172a]/95 border border-white/[0.12] p-4 rounded-2xl items-center justify-center flex-row gap-2.5 active:bg-white/[0.08] shadow-md mb-6 backdrop-blur-xl"
+          onPress={() => navigation.navigate('TrackingHub')}
+          activeOpacity={0.8}
+        >
+          <TrackingIcon size={18} color="#00f2fe" />
+          <Text className="text-white font-extrabold text-base">My rides</Text>
+        </TouchableOpacity>
 
         {/* Live Activity Feed */}
-        <View className="flex-row items-center justify-between mb-3 px-0.5">
-          <Text className="text-white text-sm font-extrabold tracking-wide">Live Pulse</Text>
-          <View className="flex-row items-center gap-1.5 bg-emerald-400/10 px-2.5 py-1 rounded-full border border-emerald-400/20">
-            <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <Text className="text-emerald-300 font-bold text-[10px] uppercase tracking-wider">Realtime</Text>
+        <View className="flex-row items-center justify-between mb-3">
+          <Text className="text-white text-base font-black tracking-wide">Live Activity</Text>
+          <View className="flex-row items-center gap-1.5 bg-[#00f2fe]/10 px-2.5 py-1 rounded-full border border-[#00f2fe]/25">
+            <View className="w-2 h-2 rounded-full bg-[#00f2fe]" />
+            <Text className="text-[#00f2fe] font-bold text-[10px] uppercase">Realtime</Text>
           </View>
         </View>
 
-        <View className="bg-[#0C1424] rounded-3xl p-5 border border-white/[0.08] min-h-[140px]">
+        <View className="flex-1 bg-[#0b172a]/95 rounded-3xl p-5 border border-white/[0.08] min-h-[160px] backdrop-blur-xl">
           {alerts.length === 0 ? (
-            <View className="items-center justify-center py-6">
-              <View className="w-11 h-11 rounded-2xl bg-[#121D33] border border-white/[0.08] items-center justify-center mb-2.5">
-                <CarIcon size={20} color="#64748B" />
+            <View className="items-center justify-center py-8">
+              <View className="w-10 h-10 rounded-2xl bg-white/[0.05] border border-white/[0.1] items-center justify-center mb-2">
+                <CarIcon size={20} color="#8eb4c6" />
               </View>
-              <Text className="text-slate-300 text-xs font-bold">All quiet on your corridor</Text>
-              <Text className="text-slate-500 text-[11px] text-center mt-1 leading-4">
-                Live matches, join requests, and crew updates will stream here.
+              <Text className="text-[#8eb4c6] text-xs font-semibold text-center leading-5">
+                Ride updates and group activity will appear here.
               </Text>
             </View>
           ) : (
             alerts.map((alert, index) => (
-              <View
-                key={`${alert}-${index}`}
-                className={`flex-row items-center gap-3 py-3 ${index > 0 ? 'border-t border-white/[0.06]' : ''}`}
-              >
-                <View className="w-7 h-7 rounded-xl bg-[#00E5FF]/[0.12] items-center justify-center">
-                  <ZapIcon size={13} color="#00E5FF" />
-                </View>
-                <Text className="text-slate-200 text-xs font-semibold flex-1 leading-4">{alert}</Text>
+              <View key={index} className="bg-[#071426] rounded-2xl p-3.5 mb-2.5 border border-[#00f2fe]/15 shadow-sm flex-row items-center gap-3">
+                <ZapIcon size={14} color="#00f2fe" />
+                <Text className="text-[#e6f7ff] text-xs font-semibold flex-1 leading-4">{alert}</Text>
               </View>
             ))
           )}

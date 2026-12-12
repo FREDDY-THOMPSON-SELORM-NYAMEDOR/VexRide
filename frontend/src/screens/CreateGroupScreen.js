@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator } fro
 import { postJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
-import { PinIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon } from '../components/Icons';
+import { PinIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon, ChevronRightIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
@@ -419,7 +419,7 @@ export default function CreateGroupScreen({ navigation, route }) {
                   {formatDisplayDate(scheduleDate)}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -437,7 +437,7 @@ export default function CreateGroupScreen({ navigation, route }) {
                   {time}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
           </View>
 
@@ -458,7 +458,7 @@ export default function CreateGroupScreen({ navigation, route }) {
                   {formatDisplayDate(deadlineParts.date)}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -476,7 +476,7 @@ export default function CreateGroupScreen({ navigation, route }) {
                   {deadlineParts.time}
                 </Text>
               </View>
-              <Text className="text-slate-400 text-base font-bold">›</Text>
+              <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
           </View>
         </View>

@@ -336,9 +336,12 @@ export default function BrowseGroupsScreen({ navigation, route }) {
                   </View>
 
                   {isVerified ? (
-                    <Text className="text-emerald-300 font-bold text-[11px] mt-2.5 text-center">
-                      ✓ Seat verified for this crew
-                    </Text>
+                    <View className="flex-row items-center justify-center gap-1.5 mt-2.5">
+                      <CheckIcon size={13} color="#6EE7B7" />
+                      <Text className="text-emerald-300 font-bold text-[11px]">
+                        Seat verified for this crew
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
               );

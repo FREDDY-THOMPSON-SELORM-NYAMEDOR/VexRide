@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
+import { CrosshairIcon } from './Icons';
 import {
   DEFAULT_MAP_CENTER,
   initializeMapbox,
@@ -152,7 +153,7 @@ export default function MapboxSurface({
             className="h-10 w-10 items-center justify-center rounded-full bg-[#071426]/90 border border-white/20"
             onPress={onLocate}
           >
-            <Text className="text-[#00f2fe] text-lg font-black">◎</Text>
+            <CrosshairIcon size={18} color="#00E5FF" />
           </TouchableOpacity>
         ) : null}
       </View>

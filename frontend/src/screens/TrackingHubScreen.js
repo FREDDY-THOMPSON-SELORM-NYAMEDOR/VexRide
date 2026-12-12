@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
-import { SearchIcon, TrackingIcon, UsersIcon } from '../components/Icons';
+import { SearchIcon, TrackingIcon, UsersIcon, ChevronRightIcon } from '../components/Icons';
 import ChatUnreadBadge from '../components/ChatUnreadBadge';
 
 export default function TrackingHubScreen({ navigation, route }) {
@@ -26,7 +26,7 @@ export default function TrackingHubScreen({ navigation, route }) {
             <Text className="text-slate-400 text-xs mt-0.5 leading-4">Track live GPS, confirm pickups, and open trip chat.</Text>
           </View>
           <ChatUnreadBadge />
-          <Text className="text-slate-400 text-xl font-bold">›</Text>
+          <ChevronRightIcon size={18} color="#94A3B8" />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -41,7 +41,7 @@ export default function TrackingHubScreen({ navigation, route }) {
             <Text className="text-white text-base font-extrabold">My ride requests</Text>
             <Text className="text-slate-400 text-xs mt-0.5 leading-4">Finalize groups, view joined rides, or cancel searches.</Text>
           </View>
-          <Text className="text-slate-400 text-xl font-bold">›</Text>
+          <ChevronRightIcon size={18} color="#94A3B8" />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -56,7 +56,7 @@ export default function TrackingHubScreen({ navigation, route }) {
             <Text className="text-white text-base font-extrabold">Incoming requests</Text>
             <Text className="text-slate-400 text-xs mt-0.5 leading-4">Accept or decline riders asking to join your route.</Text>
           </View>
-          <Text className="text-slate-400 text-xl font-bold">›</Text>
+          <ChevronRightIcon size={18} color="#94A3B8" />
         </TouchableOpacity>
       </View>
     </ScreenLayout>
