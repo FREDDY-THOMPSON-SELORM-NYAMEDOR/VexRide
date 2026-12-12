@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { CalendarIcon, ClockIcon } from './Icons';
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ClockIcon } from './Icons';
 import {
   MONTH_NAMES,
   SHORT_MONTH_NAMES,
@@ -209,7 +209,7 @@ export default function DateTimePickerModal({
                     accessibilityRole="button"
                     accessibilityLabel="Previous month"
                   >
-                    <Text className="text-white text-lg font-bold leading-5">‹</Text>
+                    <ChevronLeftIcon size={17} color="#FFFFFF" />
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -221,9 +221,9 @@ export default function DateTimePickerModal({
                     <Text className="text-white text-sm font-extrabold">
                       {MONTH_NAMES[viewMonth]} {viewYear}
                     </Text>
-                    <Text className="text-[#00E5FF] text-[10px] font-bold">
-                      {monthSelectorOpen ? '▲' : '▼'}
-                    </Text>
+                    {monthSelectorOpen
+                      ? <ChevronUpIcon size={14} color="#00E5FF" />
+                      : <ChevronDownIcon size={14} color="#00E5FF" />}
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -237,7 +237,7 @@ export default function DateTimePickerModal({
                     accessibilityRole="button"
                     accessibilityLabel="Next month"
                   >
-                    <Text className="text-white text-lg font-bold leading-5">›</Text>
+                    <ChevronRightIcon size={17} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
 

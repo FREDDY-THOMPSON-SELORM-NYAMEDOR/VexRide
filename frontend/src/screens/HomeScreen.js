@@ -6,7 +6,7 @@ import Avatar from '../components/Avatar';
 import { onSocket } from '../services/socket';
 import { getStoredUser, logoutUser } from '../services/user';
 import ScreenLayout from '../components/ScreenLayout';
-import { SearchIcon, PlusIcon, GroupsIcon, LogoutIcon, ZapIcon, CarIcon, TrackingIcon, UsersIcon, ArrowRightIcon } from '../components/Icons';
+import { SearchIcon, PlusIcon, GroupsIcon, LogoutIcon, ZapIcon, CarIcon, UsersIcon, ArrowRightIcon, ChevronRightIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
 
 export default function HomeScreen({ navigation, route }) {
@@ -160,8 +160,9 @@ export default function HomeScreen({ navigation, route }) {
         {/* 2x2 Bento Quick Actions */}
         <View className="flex-row items-center justify-between mb-3 px-0.5">
           <Text className="text-white text-sm font-extrabold tracking-wide">Quick Actions</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('TrackingHub')}>
-            <Text className="text-[#00E5FF] text-xs font-bold">My rides ›</Text>
+          <TouchableOpacity className="flex-row items-center gap-0.5" onPress={() => navigation.navigate('TrackingHub')}>
+            <Text className="text-[#00E5FF] text-xs font-bold">My rides</Text>
+            <ChevronRightIcon size={13} color="#00E5FF" />
           </TouchableOpacity>
         </View>
 

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
 import MapboxSurface from './MapboxSurface';
-import { PinIcon, SearchIcon } from './Icons';
+import { CloseIcon, PinIcon, SearchIcon } from './Icons';
 import { DEFAULT_MAP_CENTER, getMapPressLocation, toMapCoordinate } from '../services/mapbox';
 import {
   createSearchSessionToken,
@@ -100,7 +100,7 @@ export default function LocationPickerMap({ value, onSelect, onSelectPlace, prox
               accessibilityLabel="Clear map search"
               className="px-1.5 py-0.5"
             >
-              <Text className="text-slate-400 text-xs font-bold">✕</Text>
+              <CloseIcon size={15} color="#94A3B8" />
             </TouchableOpacity>
           ) : null}
         </View>
