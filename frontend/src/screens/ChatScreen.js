@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, FlatList } from 'react-native';
 import { getJson, patchJson } from '../services/api';
 import ScreenLayout from '../components/ScreenLayout';
+import Avatar from '../components/Avatar';
 import { getStoredUser } from '../services/user';
 import { joinChatRoom, joinUser, markMessageSeen, onSocket, onSocketConnect, sendChatMessage, sendTypingStart, sendTypingStop, socket } from '../services/socket';
 import { getChatRoomId, isActiveChatMatch, resetUnread, setActiveChatMatchId } from '../services/chatBadge';
+import { ArrowRightIcon, CheckDoubleIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
-
-const heroImage = require('../../assets/images/vex_map_bg_1784946439656.jpg');
 
 export default function ChatScreen({ navigation, route }) {
   const params = route.params || {};
@@ -21,7 +21,7 @@ export default function ChatScreen({ navigation, route }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [partnerTyping, setPartnerTyping] = useState(false);
-  const [matchDetails, setMatchDetails] = useState({ matchId, request, counterParty });
+  const [matchDetails] = useState({ matchId, request, counterParty });
   const [participants, setParticipants] = useState([]);
   const typingTimer = useRef(null);
   const markVisibleMessagesSeenRef = useRef(null);
@@ -82,15 +82,17 @@ export default function ChatScreen({ navigation, route }) {
         setParticipants(result.participants || []);
         resetUnread(chatRoomKey);
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        (result.messages || [])
-          .filter((message) => currentUser?.id && String(getSenderId(message)) !== String(currentUser.id) && !message.seen)
-          .forEach((message) => {
-            if (!message.id) return;
-            markMessageSeen({ matchId, messageId: message.id, userId: currentUser.id });
-            patchJson(`/messages/${message.id}/seen`, { userId: currentUser.id }).catch((error) => {
-              logError('Mark message seen', error);
+        if (!isGroupChat && matchId) {
+          (result.messages || [])
+            .filter((message) => currentUser?.id && String(getSenderId(message)) !== String(currentUser.id) && !message.seen)
+            .forEach((message) => {
+              if (!message.id) return;
+              markMessageSeen({ matchId, messageId: message.id, userId: currentUser.id });
+              patchJson(`/messages/${message.id}/seen`, { userId: currentUser.id }).catch((error) => {
+                logError('Mark message seen', error);
+              });
             });
-          });
+        }
       } catch (error) {
         if (active) logError('Load chat messages', error);
       }
@@ -112,7 +114,7 @@ export default function ChatScreen({ navigation, route }) {
       const isOwnMessage = String(getSenderId(incomingMessage)) === String(currentUser?.id);
       const message = { ...incomingMessage, seen: Boolean(incomingMessage.seen) };
       setMessages((previousMessages) => mergeMessages(previousMessages, [message]));
-      if (!isOwnMessage && incomingMessage.id) {
+      if (!isOwnMessage && !isGroupChat && matchId && incomingMessage.id) {
         markMessageSeen({ matchId, messageId: incomingMessage.id, userId: currentUser?.id });
         patchJson(`/messages/${incomingMessage.id}/seen`, { userId: currentUser?.id }).catch(() => {});
       }
@@ -174,13 +176,12 @@ export default function ChatScreen({ navigation, route }) {
         : message
     )));
     unseenPartnerMessages.forEach((message) => {
-      if (message.id) {
-        if (isGroupChat) return;
+      if (message.id && !isGroupChat && matchId) {
         markMessageSeen({ matchId, messageId: message.id, userId: currentUser?.id });
         patchJson(`/messages/${message.id}/seen`, { userId: currentUser?.id }).catch(() => {});
       }
     });
-    resetUnread();
+    resetUnread(chatRoomKey);
   }
 
   markVisibleMessagesSeenRef.current = markVisibleMessagesSeen;
@@ -197,85 +198,122 @@ export default function ChatScreen({ navigation, route }) {
     ? participants.map((participant) => participant.name).filter(Boolean).join(', ') || 'Accepted riders'
     : matchDetails?.counterParty?.name || matchDetails?.counterParty?.user_name || counterParty?.name || counterParty?.user_name || request?.name || request?.user_name || counterParty || 'Matched rider';
 
+  const badgePill = (
+    <View className="bg-[#00E5FF]/12 border border-[#00E5FF]/25 px-3 py-1 rounded-full">
+      <Text className="text-[#00E5FF] font-extrabold text-[10px] uppercase tracking-wider">
+        {isGroupChat ? `Crew #${rideRequestId}` : `Ride #${matchId || '—'}`}
+      </Text>
+    </View>
+  );
+
   return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage} hideBottomNav>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <View className="flex-1 w-full max-w-md self-center py-2">
-          <View className="flex-row items-center justify-between mb-4">
-            <View>
-              <Text className="text-xl font-black text-white">Chat</Text>
-              <Text className="text-[#8eb4c6] text-xs">{isGroupChat ? `${participants.length || 'Group'} riders` : `Conversation with ${partnerName}`}</Text>
-            </View>
-            <View className="bg-[#00f2fe]/10 border border-[#00f2fe]/30 px-3 py-1 rounded-full">
-              <Text className="text-[#00f2fe] font-bold text-[10px] uppercase">{isGroupChat ? `Group #${rideRequestId}` : `Match #${matchId || 'N/A'}`}</Text>
+    <ScreenLayout
+      navigation={navigation}
+      route={route}
+      hideBottomNav
+      scrollable={false}
+      headerTitle={isGroupChat ? 'Group Chat' : 'Ride Chat'}
+      headerRight={badgePill}
+    >
+      <View className="flex-1 w-full max-w-lg self-center min-h-0">
+        <View className="flex-1 min-h-0 rounded-3xl border border-white/[0.10] bg-[#0C1424] overflow-hidden shadow-2xl">
+
+          {/* Chat Partner Strip */}
+          <View className="px-4 py-3.5 border-b border-white/[0.08] bg-[#0F192D] flex-row items-center gap-3">
+            <Avatar name={partnerName} size={38} color="#172542" borderColor="#00E5FF" borderWidth={1.5} />
+            <View className="flex-1 min-w-0">
+              <Text className="text-white font-extrabold text-sm" numberOfLines={1}>{partnerName}</Text>
+              <Text className="text-slate-400 text-[11px] mt-0.5" numberOfLines={1}>
+                {isGroupChat
+                  ? `${participants.length || 'Group'} riders • Shared pickup room`
+                  : 'Private conversation for this trip'}
+              </Text>
             </View>
           </View>
 
-          <View className="max-h-[520px] flex-1 rounded-3xl border border-[#00f2fe]/20 bg-[#0b172a]/95 overflow-auto shadow-2xl">
-            <View className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.03]">
-              <Text className="text-white font-extrabold text-sm">{partnerName}</Text>
-              <Text className="text-[#8eb4c6] text-xs mt-0.5">{isGroupChat ? 'Shared room for accepted riders' : 'Private room chat for this ride'}</Text>
-            </View>
+          {/* Message Stream */}
+          <FlatList
+            className="flex-1 px-4 py-4"
+            data={[...messages].reverse()}
+            inverted
+            keyExtractor={(item, index) => String(item.id || item.uuid || `${item.timestamp || 'message'}-${index}`)}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            renderItem={({ item }) => {
+              const senderId = item.userId ?? item.user_id;
+              const isOwnMessage = String(senderId) === String(currentUser?.id);
 
-            <FlatList
-              className="flex-1 px-4 py-4"
-              data={[...messages].reverse()}
-              inverted
-              keyExtractor={(item, index) => String(item.id || item.uuid || `${item.timestamp || 'message'}-${index}`)}
-              onViewableItemsChanged={onViewableItemsChanged}
-              viewabilityConfig={viewabilityConfig}
-              renderItem={({ item }) => {
-                //{console.log(item, messages)}
-                const senderId = item.userId ?? item.user_id;
-                const isOwnMessage = String(senderId) === String(currentUser?.id);
-
-                return (
-                  <View className={`mb-3 flex-row ${isOwnMessage ? 'justify-end' : 'justify-start'}`}>
-                    <View className={`max-w-[82%] rounded-3xl px-4 py-3 border ${isOwnMessage ? 'bg-[#ff5e36] border-[#ff5e36]/60' : 'bg-white/[0.06] border-white/[0.10]'}`}>
-                      <Text className={`text-xs font-bold mb-1 ${isOwnMessage ? 'text-white/80' : 'text-[#8eb4c6]'}`}>
-                        {isOwnMessage ? 'You' : item.senderName || partnerName}
+              return (
+                <View className={`mb-3 flex-row ${isOwnMessage ? 'justify-end' : 'justify-start'}`}>
+                  <View
+                    className={`max-w-[82%] px-4 py-3 ${
+                      isOwnMessage
+                        ? 'bg-[#FF5E36] rounded-3xl rounded-br-lg'
+                        : 'bg-[#121D33] border border-white/[0.08] rounded-3xl rounded-bl-lg'
+                    }`}
+                  >
+                    {!isOwnMessage ? (
+                      <Text className="text-[#00E5FF] text-[11px] font-bold mb-1">
+                        {item.senderName || partnerName}
                       </Text>
-                      <Text className="text-white text-sm leading-5">{item.message}</Text>
-                      <View className="flex-row items-center gap-2 mt-2">
-                        <Text className={`text-[10px] font-semibold ${isOwnMessage ? 'text-white/70' : 'text-[#8eb4c6]'}`}>
-                          {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
-                        </Text>
-                        {isOwnMessage && item.seen ? <Text className="text-[10px] font-bold text-white/80">✓ Seen</Text> : null}
-                      </View>
+                    ) : null}
+                    <Text className="text-white text-sm leading-5">{item.message}</Text>
+                    <View className={`flex-row items-center gap-1.5 mt-1.5 ${isOwnMessage ? 'justify-end' : 'justify-start'}`}>
+                      <Text className={`text-[10px] font-semibold ${isOwnMessage ? 'text-white/75' : 'text-slate-400'}`}>
+                        {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
+                      </Text>
+                      {isOwnMessage && item.seen ? (
+                        <View className="flex-row items-center gap-1">
+                          <CheckDoubleIcon size={12} color="rgba(255,255,255,0.9)" />
+                          <Text className="text-[10px] font-extrabold text-white/90">Seen</Text>
+                        </View>
+                      ) : null}
                     </View>
                   </View>
-                );
-              }}
-              contentContainerStyle={{ flexGrow: 1 }}
-              ListEmptyComponent={
-                <View className="items-center justify-center py-8">
-                  <Text className="text-[#8eb4c6] text-sm text-center">No messages yet. Say hello to your matched rider.</Text>
                 </View>
-              }
-            />
+              );
+            }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            ListEmptyComponent={
+              <View className="flex-1 items-center justify-center py-10">
+                <Text className="text-slate-300 font-bold text-sm">Start the conversation</Text>
+                <Text className="text-slate-500 text-xs text-center mt-1 px-6">
+                  Share your exact meeting landmark or let riders know when you’re stepping out.
+                </Text>
+              </View>
+            }
+          />
 
-            {partnerTyping ? <Text className="px-4 py-2 text-[#8eb4c6] text-xs italic bg-[#08111f]">Partner is typing...</Text> : null}
-
-            <View className="p-3 border-t border-white/[0.08] bg-[#08111f] flex-row items-end gap-2">
-              <TextInput
-                className="flex-1 min-h-[48px] max-h-[120px] rounded-2xl px-4 py-3 text-white border border-white/10 bg-white/[0.05]"
-                placeholder="Type a message..."
-                placeholderTextColor="#688ca0"
-                value={draft}
-                onChangeText={handleDraftChange}
-                multiline
-              />
-              <TouchableOpacity
-                className={`h-12 px-4 rounded-2xl items-center justify-center flex-row gap-2 ${draft.trim() ? 'bg-[#ff5e36] border border-[#ff5e36]/60' : 'bg-white/[0.08] border border-white/[0.10]'}`}
-                onPress={handleSend}
-                disabled={!draft.trim()}
-              >
-                <Text className={`font-black text-xs ${draft.trim() ? 'text-white' : 'text-[#688ca0]'}`}>Send</Text>
-              </TouchableOpacity>
+          {partnerTyping ? (
+            <View className="px-4 py-2 bg-[#09101E] border-t border-white/[0.05]">
+              <Text className="text-[#00E5FF] text-xs font-semibold">Typing...</Text>
             </View>
+          ) : null}
+
+          {/* Docked Composer */}
+          <View className="p-3 border-t border-white/[0.08] bg-[#09101E] flex-row items-end gap-2">
+            <TextInput
+              className="flex-1 min-h-[46px] max-h-[120px] rounded-2xl px-4 py-3 text-white text-sm border border-white/[0.10] bg-[#121D33]"
+              placeholder="Write a message..."
+              placeholderTextColor="#64748B"
+              value={draft}
+              onChangeText={handleDraftChange}
+              multiline
+            />
+            <TouchableOpacity
+              className={`h-[46px] w-[46px] rounded-2xl items-center justify-center ${
+                draft.trim() ? 'bg-[#FF5E36]' : 'bg-[#121D33] border border-white/[0.08]'
+              }`}
+              onPress={handleSend}
+              disabled={!draft.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+            >
+              <ArrowRightIcon size={18} color={draft.trim() ? '#ffffff' : '#64748B'} />
+            </TouchableOpacity>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </ScreenLayout>
   );
 }

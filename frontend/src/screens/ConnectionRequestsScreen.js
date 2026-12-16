@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import ScreenLayout from '../components/ScreenLayout';
+import Avatar from '../components/Avatar';
 import { getJson, patchJson } from '../services/api';
 import { getStoredUser } from '../services/user';
 import { onSocket } from '../services/socket';
 import { friendlyError, logError } from '../services/errorHandling';
-import { SearchIcon, PinIcon, FlagIcon, ClockIcon } from '../components/Icons';
-
-const heroImage = require('../../assets/images/vex_home_bg_1784946351687.jpg');
+import { showAlert } from '../services/alert';
+import { PinIcon, FlagIcon, ClockIcon, UsersIcon, StarIcon } from '../components/Icons';
 
 function formatTime(value) {
   if (!value) return 'Time not set';
@@ -37,13 +37,26 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    loadRequests().catch((loadError) => {
-      if (active) setError(friendlyError(loadError, 'Could not load ride requests.'));
-      logError('Load ride requests', loadError);
-    }).finally(() => active && setLoading(false));
-    return () => { active = false; };
-  }, [loadRequests]);
+    const refresh = (showSpinner = false) => {
+      if (showSpinner) setLoading(true);
+      loadRequests()
+        .then(() => {
+          if (active) setError('');
+        })
+        .catch((loadError) => {
+          if (active) setError(friendlyError(loadError, 'Could not load ride requests.'));
+          logError('Load ride requests', loadError);
+        })
+        .finally(() => active && setLoading(false));
+    };
+
+    refresh(true);
+    const unsubscribeFocus = navigation.addListener('focus', () => refresh(false));
+    return () => {
+      active = false;
+      unsubscribeFocus();
+    };
+  }, [loadRequests, navigation]);
 
   useEffect(() => {
     const cleanRequest = onSocket('connectionRequested', (incoming) => {
@@ -73,7 +86,7 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
       await patchJson(`/api/connections/${connection.id}`, { userId: user.id, status });
       setRequests((current) => current.filter((entry) => Number(entry.id) !== Number(connection.id)));
     } catch (requestError) {
-      Alert.alert('Ride request', friendlyError(requestError, 'Could not update this request.'));
+      showAlert('Ride request', friendlyError(requestError, 'Could not update this request.'));
       logError('Update rider request', requestError);
     } finally {
       setUpdatingId(null);
@@ -81,54 +94,97 @@ export default function ConnectionRequestsScreen({ navigation, route }) {
   }
 
   return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
-      <View className="w-full max-w-2xl self-center py-2">
-        <View className="flex-row items-center gap-3 mb-5">
-          <View className="w-11 h-11 rounded-2xl bg-[#00f2fe]/20 border border-[#00f2fe]/40 items-center justify-center">
-            <SearchIcon size={20} color="#00f2fe" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-2xl font-black text-white">Requests to join your ride</Text>
-            <Text className="text-[#8eb4c6] text-xs mt-1">Review each rider before you decide.</Text>
-          </View>
+    <ScreenLayout navigation={navigation} route={route}>
+      <View className="w-full py-1">
+        <View className="mb-5 px-0.5">
+          <Text className="text-2xl font-extrabold text-white tracking-tight">Rider requests</Text>
+          <Text className="text-slate-400 text-xs mt-1">Review riders asking to share your upcoming trip.</Text>
         </View>
 
-        {loading ? <ActivityIndicator color="#00f2fe" size="large" /> : null}
-        {error ? <Text className="text-[#ff8c73] text-sm mb-3">{error}</Text> : null}
+        {loading ? (
+          <View className="py-12 items-center">
+            <ActivityIndicator color="#00E5FF" size="large" />
+          </View>
+        ) : null}
+
+        {error ? (
+          <View className="bg-[#FF5E36]/15 border border-[#FF5E36]/35 rounded-2xl p-3.5 mb-4">
+            <Text className="text-[#FF9B83] text-xs font-semibold">{error}</Text>
+          </View>
+        ) : null}
+
         {!loading && requests.length === 0 ? (
-          <View className="bg-[#0b172a]/95 border border-white/[0.1] rounded-3xl p-8 items-center">
-            <Text className="text-white font-black text-base">No one has asked to join yet</Text>
-            <Text className="text-[#8eb4c6] text-xs text-center mt-2">New requests will show up here.</Text>
+          <View className="bg-[#0C1424] border border-white/[0.08] rounded-3xl p-8 items-center">
+            <View className="w-12 h-12 rounded-2xl bg-[#121D33] border border-white/[0.08] items-center justify-center mb-3">
+              <UsersIcon size={20} color="#64748B" />
+            </View>
+            <Text className="text-white font-extrabold text-sm">No incoming requests</Text>
+            <Text className="text-slate-400 text-xs text-center mt-1 leading-5">
+              When riders ask to join your route, their profiles will appear here.
+            </Text>
           </View>
         ) : null}
 
         {requests.map((connection) => {
           const requester = connection.requester || {};
           const rideRequest = connection.rideRequest || {};
-          const initials = (requester.name || 'R').charAt(0).toUpperCase();
           const updating = updatingId === connection.id;
           return (
-            <View key={connection.id} className="bg-[#0b172a]/95 border border-[#00f2fe]/25 rounded-3xl p-5 mb-3">
+            <View key={connection.id} className="bg-[#0C1424] border border-white/[0.09] rounded-3xl p-5 mb-3.5">
               <View className="flex-row items-center gap-3 mb-4">
-                <View className="w-12 h-12 rounded-2xl bg-[#00f2fe]/20 border border-[#00f2fe]/50 items-center justify-center">
-                  <Text className="text-[#00f2fe] text-xl font-black">{initials}</Text>
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-base font-black">{requester.name || 'VEX rider'}</Text>
-                  <Text className="text-[#8eb4c6] text-xs mt-1">{requester.verified ? 'Verified rider' : 'Rider'}{requester.rating ? `  |  ${requester.rating} rating` : ''}</Text>
+                <Avatar name={requester.name || 'Rider'} size={46} color="#172542" borderColor="#00E5FF" borderWidth={1.5} />
+                <View className="flex-1 min-w-0">
+                  <Text className="text-white text-base font-extrabold" numberOfLines={1}>{requester.name || 'VEX rider'}</Text>
+                  <View className="flex-row items-center gap-1.5 mt-0.5">
+                    <Text className="text-slate-400 text-xs">
+                      {requester.verified ? 'Verified rider' : 'Rider'}
+                    </Text>
+                    {requester.rating ? (
+                      <View className="flex-row items-center gap-1">
+                        <Text className="text-slate-500 text-xs">•</Text>
+                        <StarIcon size={11} color="#FBBF24" />
+                        <Text className="text-slate-300 text-xs font-semibold">{requester.rating}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               </View>
-              <Text className="text-white text-sm font-extrabold mb-3">Would you like to ride with {requester.name || 'this person'}?</Text>
-              <View className="flex-row items-center gap-3 mb-2"><PinIcon size={16} color="#00f2fe" /><Text className="text-[#c9e5f4] text-sm flex-1">{originLabel(rideRequest)}</Text></View>
-              <View className="flex-row items-center gap-3 mb-2"><FlagIcon size={16} color="#ff5e36" /><Text className="text-[#c9e5f4] text-sm flex-1">{rideRequest.destination || 'Destination not set'}</Text></View>
-              <View className="flex-row items-center gap-3"><ClockIcon size={16} color="#8eb4c6" /><Text className="text-[#c9e5f4] text-sm flex-1">{formatTime(rideRequest.time)}</Text></View>
-              {connection.message ? <Text className="text-[#8eb4c6] text-xs italic mt-3">“{connection.message}”</Text> : null}
-              <View className="flex-row gap-3 mt-5">
-                <TouchableOpacity className="flex-1 bg-white/[0.08] border border-white/[0.15] rounded-2xl py-3.5 items-center" onPress={() => respondToRequest(connection, 'declined')} disabled={updating}>
-                  <Text className="text-[#ff8c73] font-black">{updating ? 'Saving...' : 'Decline'}</Text>
+
+              <View className="bg-[#121D33] rounded-2xl p-3.5 border border-white/[0.07] gap-2">
+                <View className="flex-row items-center gap-2.5">
+                  <PinIcon size={14} color="#00E5FF" />
+                  <Text className="text-slate-200 text-xs font-semibold flex-1">{originLabel(rideRequest)}</Text>
+                </View>
+                <View className="flex-row items-center gap-2.5">
+                  <FlagIcon size={14} color="#FF5E36" />
+                  <Text className="text-slate-200 text-xs font-semibold flex-1">{rideRequest.destination || 'Destination not set'}</Text>
+                </View>
+                <View className="flex-row items-center gap-2.5">
+                  <ClockIcon size={14} color="#94A3B8" />
+                  <Text className="text-slate-400 text-xs font-medium flex-1">{formatTime(rideRequest.time)}</Text>
+                </View>
+              </View>
+
+              {connection.message ? (
+                <View className="bg-white/[0.03] border border-white/[0.06] rounded-2xl px-3.5 py-2.5 mt-3">
+                  <Text className="text-slate-300 text-xs italic">“{connection.message}”</Text>
+                </View>
+              ) : null}
+
+              <View className="flex-row gap-3 mt-4">
+                <TouchableOpacity
+                  className="flex-1 bg-[#121D33] border border-white/[0.10] rounded-2xl py-3.5 items-center"
+                  onPress={() => respondToRequest(connection, 'declined')}
+                  disabled={updating}
+                >
+                  <Text className="text-[#FF9B83] font-extrabold text-xs">{updating ? 'Saving...' : 'Decline'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity className="flex-1 bg-[#00f2fe] rounded-2xl py-3.5 items-center" onPress={() => respondToRequest(connection, 'accepted')} disabled={updating}>
-                  <Text className="text-[#061426] font-black">Accept</Text>
+                <TouchableOpacity
+                  className="flex-1 bg-[#00E5FF] rounded-2xl py-3.5 items-center"
+                  onPress={() => respondToRequest(connection, 'accepted')}
+                  disabled={updating}
+                >
+                  <Text className="text-[#060B14] font-extrabold text-xs">Accept Rider</Text>
                 </TouchableOpacity>
               </View>
             </View>

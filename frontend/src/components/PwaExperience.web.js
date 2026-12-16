@@ -83,7 +83,7 @@ export default function PwaExperience() {
             alignItems: 'center'
           }}
         >
-          <View style={{ width: '100%', maxWidth: 480, padding: 16, borderRadius: 20, backgroundColor: '#0b172a', borderWidth: 1, borderColor: '#ff5e3680' }}>
+          <View style={{ width: '100%', maxWidth: 480, padding: 16, borderRadius: 20, backgroundColor: '#0C1424', borderWidth: 1, borderColor: 'rgba(255, 94, 54, 0.4)' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>You are offline</Text>
@@ -109,7 +109,7 @@ export default function PwaExperience() {
       ) : null}
       <Modal visible={Boolean(installPrompt)} transparent animationType="fade" onRequestClose={dismissInstallPrompt}>
         <View style={{ flex: 1, backgroundColor: '#000b', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <View style={{ width: '100%', maxWidth: 400, padding: 26, borderRadius: 28, backgroundColor: '#0b172a', borderWidth: 1, borderColor: '#ff5e3680' }}>
+          <View style={{ width: '100%', maxWidth: 400, padding: 26, borderRadius: 28, backgroundColor: '#0C1424', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.12)' }}>
             <Text style={{ color: '#ff5e36', fontSize: 12, fontWeight: '900', letterSpacing: 2, textTransform: 'uppercase' }}>VexRide</Text>
             <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900', marginTop: 10 }}>Install VexRide</Text>
             <Text style={{ color: installError ? '#ff8c73' : '#c9e5f4', fontSize: 15, lineHeight: 22, marginTop: 8 }}>

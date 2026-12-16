@@ -7,8 +7,14 @@ export async function saveSearchSession(search) {
 }
 
 export async function getSearchSession() {
-  const value = await AsyncStorage.getItem(SEARCH_SESSION_KEY);
-  return value ? JSON.parse(value) : null;
+  try {
+    const value = await AsyncStorage.getItem(SEARCH_SESSION_KEY);
+    return value ? JSON.parse(value) : null;
+  } catch (error) {
+    console.warn('Could not parse saved search session:', error);
+    await AsyncStorage.removeItem(SEARCH_SESSION_KEY).catch(() => {});
+    return null;
+  }
 }
 
 export async function clearSearchSession() {

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { getJson } from './api';
+import { reverseSpecificPlace } from './places';
 
 export async function getCurrentLocation() {
   if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -27,17 +28,5 @@ async function getApproximateLocation() {
 }
 
 async function enrichLocation(latitude, longitude) {
-  const result = await getJson(`/places/reverse?lat=${latitude}&lon=${longitude}`);
-  const location = result.location || {};
-  return {
-    latitude,
-    longitude,
-    lat: latitude,
-    lon: longitude,
-    label: location.label || `Current location (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-    subtitle: location.subtitle,
-    city: location.city || null,
-    region: location.region || null,
-    country: location.country || null
-  };
+  return reverseSpecificPlace(latitude, longitude);
 }

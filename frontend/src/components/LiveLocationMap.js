@@ -60,25 +60,25 @@ export default function LiveLocationMap({ liveLocationState, height = 240, title
 
   if (!validLocations.length) {
     return (
-      <View style={{ minHeight: height }} className="bg-[#0b172a] rounded-3xl p-4 border border-[#00f2fe]/30 shadow-xl mb-4 justify-center items-center">
-        <Text className="text-white font-extrabold text-sm mb-2">{title}</Text>
-        <Text className="text-[#8eb4c6] text-xs font-semibold text-center leading-5 mb-2">
+      <View style={{ minHeight: height }} className="bg-[#0C1424] rounded-3xl p-5 border border-white/[0.10] shadow-xl justify-center items-center">
+        <Text className="text-white font-extrabold text-sm mb-1.5">{title}</Text>
+        <Text className="text-slate-400 text-xs font-medium text-center leading-5 mb-2">
           Waiting for live GPS coordinates from matched riders...
         </Text>
         {liveLocationState?.pickupSummary ? (
-          <Text className="text-[#00f2fe] text-xs font-bold text-center leading-4">{liveLocationState.pickupSummary}</Text>
+          <Text className="text-[#00E5FF] text-xs font-bold text-center leading-4">{liveLocationState.pickupSummary}</Text>
         ) : null}
       </View>
     );
   }
 
   return (
-    <View className="bg-[#0b172a] rounded-3xl p-4 border border-[#00f2fe]/30 shadow-xl mb-4 w-full">
+    <View className="bg-[#0C1424] rounded-3xl p-4 border border-white/[0.10] shadow-xl w-full">
       <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-white font-extrabold text-sm tracking-wide">{title}</Text>
-        <View className="flex-row items-center gap-1 bg-[#00f2fe]/10 px-2.5 py-0.5 rounded-full border border-[#00f2fe]/30">
-          <View className="w-1.5 h-1.5 rounded-full bg-[#00f2fe]" />
-          <Text className="text-[#00f2fe] font-bold text-[10px] uppercase">{hasLiveLocations ? 'GPS Live' : 'Pickup points'}</Text>
+        <Text className="text-white font-extrabold text-sm">{title}</Text>
+        <View className="flex-row items-center gap-1.5 bg-[#00E5FF]/12 px-2.5 py-1 rounded-full border border-[#00E5FF]/25">
+          <View className="w-1.5 h-1.5 rounded-full bg-[#00E5FF]" />
+          <Text className="text-[#00E5FF] font-extrabold text-[10px] uppercase">{hasLiveLocations ? 'GPS Live' : 'Pickup points'}</Text>
         </View>
       </View>
 
@@ -120,7 +120,7 @@ export default function LiveLocationMap({ liveLocationState, height = 240, title
           </MapboxGL.MarkerView>
         ) : null}
       </MapboxSurface>
-      <Text className="text-[#00f2fe] text-xs font-bold mt-2.5 leading-4">{liveLocationState?.pickupSummary || 'Live tracking active'}</Text>
+      <Text className="text-[#00E5FF] text-xs font-bold mt-2.5 leading-4">{liveLocationState?.pickupSummary || 'Live tracking active'}</Text>
     </View>
   );
 }

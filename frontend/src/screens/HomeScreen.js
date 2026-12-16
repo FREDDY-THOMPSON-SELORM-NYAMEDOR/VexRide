@@ -8,8 +8,6 @@ import ScreenLayout from '../components/ScreenLayout';
 import { SearchIcon, PlusIcon, GroupsIcon, LogoutIcon, ZapIcon, CarIcon, TrackingIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
 
-const heroImage = require('../../assets/images/vex_home_bg_1784946351687.jpg');
-
 export default function HomeScreen({ navigation, route }) {
   const [alerts, setAlerts] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
@@ -36,24 +34,30 @@ export default function HomeScreen({ navigation, route }) {
 
   useEffect(() => {
     const cleanups = [
-      onSocket('rideMatched', ({ origin, destination }) => setAlerts(prev => [`Live Match: ${origin} → ${destination}`, ...prev].slice(0, 5))),
-      onSocket('connectionRequested', ({ requester }) => setAlerts(prev => [`${requester?.name || 'A rider'} wants to join your ride`, ...prev].slice(0, 5))),
-      onSocket('connectionAccepted', ({ recipient }) => setAlerts(prev => [`${recipient?.name || 'The ride owner'} accepted a request to join`, ...prev].slice(0, 5))),
-      onSocket('connectionDeclined', ({ recipient }) => setAlerts(prev => [`${recipient?.name || 'The ride owner'} declined a request to join`, ...prev].slice(0, 5))),
-      onSocket('groupCreated', ({ group }) => setAlerts(prev => [`New Crew: ${group.origin} → ${group.location}`, ...prev].slice(0, 5))),
-      onSocket('groupRideBooked', ({ ride }) => setAlerts(prev => [`Ride Booked: ${ride.provider} arrives in ${ride.eta}`, ...prev].slice(0, 5)))
+      onSocket('rideMatched', ({ origin, destination }) => setAlerts((prev) => [`Live Match: ${origin} → ${destination}`, ...prev].slice(0, 5))),
+      onSocket('connectionRequested', ({ requester }) => setAlerts((prev) => [`${requester?.name || 'A rider'} wants to join your ride`, ...prev].slice(0, 5))),
+      onSocket('connectionAccepted', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} accepted a request to join`, ...prev].slice(0, 5))),
+      onSocket('connectionDeclined', ({ recipient }) => setAlerts((prev) => [`${recipient?.name || 'The ride owner'} declined a request to join`, ...prev].slice(0, 5))),
+      onSocket('groupCreated', ({ group }) => setAlerts((prev) => [`New Crew: ${group.origin} → ${group.location}`, ...prev].slice(0, 5))),
+      onSocket('groupRideBooked', ({ ride }) => setAlerts((prev) => [`Ride Booked: ${ride.provider} arrives in ${ride.eta}`, ...prev].slice(0, 5)))
     ];
-    return () => cleanups.forEach(fn => fn());
+    return () => cleanups.forEach((fn) => fn());
   }, []);
 
   async function handleLogout() {
-    try { setLoggingOut(true); await logoutUser(); navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Auth' }] })); } finally { setLoggingOut(false); }
+    try {
+      setLoggingOut(true);
+      await logoutUser();
+      navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Auth' }] }));
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const initial = currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U';
 
   return (
-    <ScreenLayout navigation={navigation} route={route} bgImage={heroImage}>
+    <ScreenLayout navigation={navigation} route={route}>
       <View className="flex-1 w-full max-w-2xl self-center">
 
         <View className="bg-[#0b172a]/95 rounded-3xl p-4 mb-4 border border-[#00f2fe]/20 shadow-xl flex-col sm:flex-row justify-between items-center gap-3 backdrop-blur-xl">
@@ -113,7 +117,6 @@ export default function HomeScreen({ navigation, route }) {
         <View className="w-full rounded-3xl overflow-hidden mb-5 border border-[#00f2fe]/30 shadow-2xl bg-[#0b172a]/95 p-5 md:p-6 backdrop-blur-xl">
           <View className="flex-row items-center gap-2 mb-2">
             <View className="bg-[#00f2fe]/20 px-2.5 py-1 rounded-full border border-[#00f2fe]/40 flex-row items-center gap-1">
-              {/*<ZapIcon size={12} color="#00f2fe" />*/}
               <Text className="text-[#00f2fe] font-black text-[10px] uppercase tracking-widest">Ride together</Text>
             </View>
           </View>

@@ -17,10 +17,10 @@ import MyRequestsScreen from '../screens/MyRequestsScreen';
 import TrackingHubScreen from '../screens/TrackingHubScreen';
 import MessagesScreen from '../screens/MessagesScreen';
 import AuthScreen from '../screens/AuthScreen';
-import { getStoredUser } from '../services/user';
+import { getStoredUser, onUserSessionChange } from '../services/user';
 import { getJson } from '../services/api';
 import { onSocket } from '../services/socket';
-import { getChatRoomId, incrementUnread, isActiveChatMatch, setUnreadState } from '../services/chatBadge';
+import { getChatRoomId, incrementUnread, isActiveChatMatch, resetUnread, setUnreadState } from '../services/chatBadge';
 import { logError } from '../services/errorHandling';
 import { clearSearchSession } from '../services/searchSession';
 import { listenForPushNotificationOpens, registerPushNotifications } from '../services/pushNotifications';
@@ -58,9 +58,21 @@ const linking = {
 };
 
 function navigateFromNotification(data) {
-  const destination = typeof data.url === 'string' ? data.url : '/';
-  const target = new URL(destination, 'https://vexride.app');
-  const segments = target.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  let target;
+  try {
+    const destination = typeof data?.url === 'string' ? data.url : '/';
+    target = new URL(destination, 'https://vexride.app');
+  } catch (_error) {
+    navigationRef.navigate('Home');
+    return;
+  }
+  const segments = target.pathname.split('/').filter(Boolean).map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch (_error) {
+      return segment;
+    }
+  });
 
   if (segments[0] === 'connection-requests') {
     navigationRef.navigate('ConnectionRequests');
@@ -129,15 +141,22 @@ export default function AppNavigator() {
       else cleanPushOpens = unsubscribe;
     }).catch((error) => logError('Listen for notification opens', error));
 
-    getStoredUser().then(async (user) => {
-      if (!active || !user?.id) return;
+    async function refreshUnreadForUser(user) {
+      if (!active) return;
+      if (!user?.id) {
+        resetUnread();
+        return;
+      }
       try {
         const result = await getJson(`/messages/unread/${user.id}`);
         if (active) setUnreadState(result.unreadCount, result.unreadByRoom);
       } catch (error) {
         logError('Load unread messages', error);
       }
-    });
+    }
+
+    getStoredUser().then(refreshUnreadForUser);
+    const cleanSession = onUserSessionChange(refreshUnreadForUser);
 
     const cleanMessage = onSocket('chatMessage', (message) => {
       getStoredUser().then((user) => {
@@ -179,6 +198,7 @@ export default function AppNavigator() {
     return () => {
       active = false;
       disposed = true;
+      cleanSession();
       cleanMessage();
       cleanConnectionRequest();
       cleanAccepted();
@@ -206,7 +226,7 @@ export default function AppNavigator() {
         initialRouteName={initialRoute}
         screenOptions={{
           headerShown: false,
-          cardStyle: { backgroundColor: '#061426' },
+          cardStyle: { backgroundColor: '#060B14' },
           animationEnabled: true
         }}
       >
@@ -234,21 +254,21 @@ export default function AppNavigator() {
         animationType="fade"
         onRequestClose={() => setMessageNotice(null)}
       >
-        <View className="flex-1 bg-black/70 items-center justify-center px-5">
-          <View className="w-full max-w-sm bg-[#0b172a] border border-[#ff5e36]/50 rounded-3xl p-6">
-            <Text className="text-white text-xl font-black">New message</Text>
-            <Text className="text-[#c9e5f4] text-sm leading-5 mt-2" numberOfLines={3}>
+        <View className="flex-1 bg-black/75 items-center justify-center px-5">
+          <View className="w-full max-w-sm bg-[#0C1424] border border-white/[0.12] rounded-3xl p-6 shadow-2xl">
+            <Text className="text-white text-lg font-extrabold">New message</Text>
+            <Text className="text-slate-300 text-sm leading-5 mt-2" numberOfLines={3}>
               {messageNotice?.senderName || 'A rider'}: {messageNotice?.message}
             </Text>
-            <View className="flex-row gap-3 mt-5">
+            <View className="flex-row gap-3 mt-6">
               <TouchableOpacity
-                className="flex-1 py-3.5 rounded-2xl bg-white/[0.08] border border-white/[0.15] items-center"
+                className="flex-1 py-3.5 rounded-2xl bg-[#121D33] border border-white/[0.10] items-center"
                 onPress={() => setMessageNotice(null)}
               >
-                <Text className="text-[#c9e5f4] font-bold">Later</Text>
+                <Text className="text-slate-200 font-bold text-sm">Later</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                className="flex-1 py-3.5 rounded-2xl bg-[#ff5e36] items-center"
+                className="flex-1 py-3.5 rounded-2xl bg-[#FF5E36] items-center"
                 onPress={() => {
                   const message = messageNotice;
                   setMessageNotice(null);
@@ -258,7 +278,7 @@ export default function AppNavigator() {
                   });
                 }}
               >
-                <Text className="text-white font-black">Open chat</Text>
+                <Text className="text-white font-extrabold text-sm">Open chat</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -270,37 +290,37 @@ export default function AppNavigator() {
         animationType="fade"
         onRequestClose={() => setConnectionNotice(null)}
       >
-        <View className="flex-1 bg-black/70 items-center justify-center px-5">
-          <View className="w-full max-w-sm bg-[#0b172a] border border-[#00f2fe]/40 rounded-3xl p-6">
-            <Text className="text-white text-xl font-black">
+        <View className="flex-1 bg-black/75 items-center justify-center px-5">
+          <View className="w-full max-w-sm bg-[#0C1424] border border-white/[0.12] rounded-3xl p-6 shadow-2xl">
+            <Text className="text-white text-lg font-extrabold">
               {connectionNotice?.type === 'received' ? 'New ride request' : connectionNotice?.type === 'accepted' ? 'Request accepted' : 'Request declined'}
             </Text>
-            <Text className="text-[#c9e5f4] text-sm leading-5 mt-2">
+            <Text className="text-slate-300 text-sm leading-5 mt-2">
               {connectionNotice?.type === 'received'
                 ? `${connectionNotice?.requester?.name || 'A rider'} would like to join your ride.`
                 : `${connectionNotice?.recipient?.name || 'The rider'} ${connectionNotice?.type === 'accepted' ? 'accepted' : 'declined'} your request to join their ride${connectionNotice?.rideRequest?.destination ? ` to ${connectionNotice.rideRequest.destination}` : ''}.`}
             </Text>
-            <View className="flex-row gap-3 mt-5">
+            <View className="flex-row gap-3 mt-6">
               <TouchableOpacity
-                className="flex-1 py-3.5 rounded-2xl bg-white/[0.08] border border-white/[0.15] items-center"
+                className="flex-1 py-3.5 rounded-2xl bg-[#121D33] border border-white/[0.10] items-center"
                 onPress={() => setConnectionNotice(null)}
               >
-                <Text className="text-[#c9e5f4] font-bold">{connectionNotice?.type === 'received' ? 'Later' : 'Close'}</Text>
+                <Text className="text-slate-200 font-bold text-sm">{connectionNotice?.type === 'received' ? 'Later' : 'Close'}</Text>
               </TouchableOpacity>
               {connectionNotice?.type === 'received' ? (
                 <TouchableOpacity
-                  className="flex-1 py-3.5 rounded-2xl bg-[#00f2fe] items-center"
+                  className="flex-1 py-3.5 rounded-2xl bg-[#00E5FF] items-center"
                   onPress={() => {
                     setConnectionNotice(null);
                     if (navigationRef.isReady()) navigationRef.navigate('ConnectionRequests');
                   }}
                 >
-                  <Text className="text-[#061426] font-black">Review request</Text>
+                  <Text className="text-[#060B14] font-extrabold text-sm">Review</Text>
                 </TouchableOpacity>
               ) : null}
               {connectionNotice?.type === 'accepted' ? (
                 <TouchableOpacity
-                  className="flex-1 py-3.5 rounded-2xl bg-[#00f2fe] items-center"
+                  className="flex-1 py-3.5 rounded-2xl bg-[#00E5FF] items-center"
                   onPress={() => {
                     const accepted = connectionNotice;
                     setConnectionNotice(null);
@@ -311,7 +331,7 @@ export default function AppNavigator() {
                     });
                   }}
                 >
-                  <Text className="text-[#061426] font-black">Open ride chat</Text>
+                  <Text className="text-[#060B14] font-extrabold text-sm">Open chat</Text>
                 </TouchableOpacity>
               ) : null}
             </View>

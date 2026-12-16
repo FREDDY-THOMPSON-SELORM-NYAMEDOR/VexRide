@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
+import { CrosshairIcon } from './Icons';
 import {
   DEFAULT_MAP_CENTER,
   initializeMapbox,
@@ -53,9 +54,17 @@ export default function MapboxSurface({
     }
     const longitudes = points.map(([longitude]) => longitude);
     const latitudes = points.map(([, latitude]) => latitude);
+    const maxLon = Math.max(...longitudes);
+    const minLon = Math.min(...longitudes);
+    const maxLat = Math.max(...latitudes);
+    const minLat = Math.min(...latitudes);
+    if (maxLon === minLon && maxLat === minLat) {
+      camera.current.flyTo([minLon, minLat], 1000);
+      return;
+    }
     camera.current.fitBounds(
-      [Math.max(...longitudes), Math.max(...latitudes)],
-      [Math.min(...longitudes), Math.min(...latitudes)],
+      [maxLon, maxLat],
+      [minLon, minLat],
       [64, 48, 180, 48],
       1100
     );
@@ -63,9 +72,9 @@ export default function MapboxSurface({
 
   if (!MAPBOX_ACCESS_TOKEN) {
     return (
-      <View style={{ height }} className="items-center justify-center bg-[#0b172a] px-6">
-        <Text className="text-white text-base font-black text-center">Mapbox is almost ready</Text>
-        <Text className="text-[#9bb5c9] text-xs leading-5 text-center mt-2">
+      <View style={{ height }} className="items-center justify-center bg-[#0C1424] px-6">
+        <Text className="text-white text-base font-extrabold text-center">Mapbox is almost ready</Text>
+        <Text className="text-slate-400 text-xs leading-5 text-center mt-2">
           Add EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN to the frontend build environment to load the 3D map.
         </Text>
       </View>
@@ -74,8 +83,8 @@ export default function MapboxSurface({
 
   if (!ready) {
     return (
-      <View style={{ height }} className="items-center justify-center bg-[#0b172a]">
-        <Text className="text-[#9bb5c9] text-xs font-bold">Connecting to Mapbox…</Text>
+      <View style={{ height }} className="items-center justify-center bg-[#0C1424]">
+        <Text className="text-slate-400 text-xs font-bold">Loading 3D map…</Text>
       </View>
     );
   }
@@ -144,7 +153,7 @@ export default function MapboxSurface({
             className="h-10 w-10 items-center justify-center rounded-full bg-[#071426]/90 border border-white/20"
             onPress={onLocate}
           >
-            <Text className="text-[#00f2fe] text-lg font-black">◎</Text>
+            <CrosshairIcon size={18} color="#00E5FF" />
           </TouchableOpacity>
         ) : null}
       </View>

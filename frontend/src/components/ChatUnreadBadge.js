@@ -9,8 +9,8 @@ export default function ChatUnreadBadge({ roomId }) {
   if (!unreadCount) return null;
 
   return (
-    <View className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#00f2fe] border border-[#8fffff] items-center justify-center shadow-lg shadow-[#00f2fe]/80">
-      <Text className="text-[#061426] text-[10px] font-black">{unreadCount > 99 ? '99+' : unreadCount}</Text>
+    <View className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#FF5E36] items-center justify-center">
+      <Text className="text-white text-[10px] font-black">{unreadCount > 99 ? '99+' : unreadCount}</Text>
     </View>
   );
 }
