@@ -8,9 +8,10 @@ import { SearchIcon, PinIcon, CalendarIcon, ClockIcon, SwapIcon, CrosshairIcon, 
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
 import { friendlyError, logError } from '../services/errorHandling';
-import { getCurrentLocation } from '../services/currentLocation';
+import { getCurrentLocation, getSilentCurrentProximity } from '../services/currentLocation';
 import {
   createSearchSessionToken,
+  resolvePlaceBestEffort,
   retrieveSpecificPlace,
   reverseSpecificPlace,
   searchSpecificPlaces
@@ -64,7 +65,17 @@ export default function FindRideScreen({ navigation, route }) {
   const [locationLookupLoading, setLocationLookupLoading] = useState(false);
   const [currentLocationLoading, setCurrentLocationLoading] = useState(false);
   const [usingCurrentLocation, setUsingCurrentLocation] = useState(false);
+  const [locationSource, setLocationSource] = useState(null);
+  const [userProximity, setUserProximity] = useState(null);
   const placeSessionTokenRef = useRef(createSearchSessionToken());
+
+  useEffect(() => {
+    let active = true;
+    getSilentCurrentProximity().then((coords) => {
+      if (active && coords) setUserProximity(coords);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -117,7 +128,7 @@ export default function FindRideScreen({ navigation, route }) {
     setLocationSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const proximity = originLocation || destinationLocation;
+        const proximity = originLocation || destinationLocation || userProximity;
         const suggestions = await searchSpecificPlaces(activeLocationValue.trim(), {
           proximity,
           sessionToken: placeSessionTokenRef.current,
@@ -138,7 +149,7 @@ export default function FindRideScreen({ navigation, route }) {
       clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeLocationField, activeLocationValue, originLocation, destinationLocation]);
+  }, [activeLocationField, activeLocationValue, originLocation, destinationLocation, userProximity]);
 
   async function selectLocation(place) {
     const field = activeLocationField;
@@ -170,6 +181,7 @@ export default function FindRideScreen({ navigation, route }) {
         setOrigin(finalPlace.label || finalPlace.title);
         setOriginLocation(coords);
         setUsingCurrentLocation(false);
+        setLocationSource(null);
       }
       if (field === 'destination') {
         setDestination(finalPlace.label || finalPlace.title);
@@ -187,6 +199,7 @@ export default function FindRideScreen({ navigation, route }) {
       setOrigin(value);
       setOriginLocation(null);
       setUsingCurrentLocation(false);
+      setLocationSource(null);
     } else {
       setDestination(value);
       setDestinationLocation(null);
@@ -200,6 +213,7 @@ export default function FindRideScreen({ navigation, route }) {
     setOriginLocation(destinationLocation);
     setDestinationLocation(originLocation);
     setUsingCurrentLocation(false);
+    setLocationSource(null);
     setActiveLocationField(null);
     setLocationSuggestions([]);
   }
@@ -212,6 +226,10 @@ export default function FindRideScreen({ navigation, route }) {
       setOrigin(location.label);
       setOriginLocation(location);
       setUsingCurrentLocation(true);
+      setLocationSource(location.isApproximate ? 'ip' : 'gps');
+      if (Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude))) {
+        setUserProximity({ latitude: Number(location.latitude), longitude: Number(location.longitude) });
+      }
       setActiveLocationField(null);
     } catch (locationError) {
       setError(friendlyError(locationError, 'Could not access your current location. You can choose your pickup on the map.'));
@@ -238,6 +256,7 @@ export default function FindRideScreen({ navigation, route }) {
       setOrigin(selectedLocation.label);
       setOriginLocation(selectedLocation);
       setUsingCurrentLocation(false);
+      setLocationSource(null);
     } else if (selectedField === 'destination') {
       setDestination(selectedLocation.label);
       setDestinationLocation(selectedLocation);
@@ -256,6 +275,7 @@ export default function FindRideScreen({ navigation, route }) {
         setOrigin(label);
         setOriginLocation(selectedLocation);
         setUsingCurrentLocation(false);
+        setLocationSource(null);
       } else {
         setDestination(label);
         setDestinationLocation(selectedLocation);
@@ -275,6 +295,10 @@ export default function FindRideScreen({ navigation, route }) {
   }
 
   async function handleFindRide() {
+    if (!APP_USER?.email) {
+      setError('Please sign in before searching for a ride.');
+      return;
+    }
     const pickup = origin.trim();
     const dropoff = destination.trim();
     if (!pickup || !dropoff) {
@@ -301,20 +325,32 @@ export default function FindRideScreen({ navigation, route }) {
     try {
       setLoading(true);
       setError('');
+      const resolvedOrigin = await resolvePlaceBestEffort(pickup, originLocation, {
+        proximity: userProximity,
+        sessionToken: placeSessionTokenRef.current
+      });
+      const resolvedDestination = await resolvePlaceBestEffort(dropoff, destinationLocation, {
+        proximity: resolvedOrigin || userProximity,
+        sessionToken: placeSessionTokenRef.current
+      });
+      placeSessionTokenRef.current = createSearchSessionToken();
+      if (resolvedOrigin && !originLocation) setOriginLocation(resolvedOrigin);
+      if (resolvedDestination && !destinationLocation) setDestinationLocation(resolvedDestination);
+
       const data = await postJson('/findRide', {
         origin: pickup,
         destination: dropoff,
         time: departureTimestamp,
-        originLatitude: originLocation?.latitude,
-        originLongitude: originLocation?.longitude,
-        destinationLatitude: destinationLocation?.latitude,
-        destinationLongitude: destinationLocation?.longitude,
-        originData: originLocation ? {
-          lat: originLocation.lat ?? originLocation.latitude,
-          lon: originLocation.lon ?? originLocation.longitude,
-          city: originLocation.city,
-          region: originLocation.region,
-          country: originLocation.country
+        originLatitude: resolvedOrigin?.latitude,
+        originLongitude: resolvedOrigin?.longitude,
+        destinationLatitude: resolvedDestination?.latitude,
+        destinationLongitude: resolvedDestination?.longitude,
+        originData: resolvedOrigin ? {
+          lat: resolvedOrigin.lat ?? resolvedOrigin.latitude,
+          lon: resolvedOrigin.lon ?? resolvedOrigin.longitude,
+          city: resolvedOrigin.city,
+          region: resolvedOrigin.region,
+          country: resolvedOrigin.country
         } : null,
         userName: APP_USER.name,
         userEmail: APP_USER.email
@@ -322,8 +358,8 @@ export default function FindRideScreen({ navigation, route }) {
       const search = {
         origin: pickup,
         destination: dropoff,
-        originLocation,
-        destinationLocation,
+        originLocation: resolvedOrigin,
+        destinationLocation: resolvedDestination,
         date: departureDate,
         time: time.trim(),
         active: true,
@@ -478,8 +514,12 @@ export default function FindRideScreen({ navigation, route }) {
               />
               {usingCurrentLocation ? (
                 <View className="flex-row items-center gap-1.5 mt-1.5">
-                  <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <Text className="text-emerald-400 text-[10px] font-bold">GPS pickup locked</Text>
+                  <View className={`w-1.5 h-1.5 rounded-full ${locationSource === 'ip' ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                  <Text className={`text-[10px] font-bold ${locationSource === 'ip' ? 'text-amber-300' : 'text-emerald-400'}`}>
+                    {locationSource === 'ip'
+                      ? 'Approximate area — search or pin your exact spot'
+                      : 'GPS pickup locked'}
+                  </Text>
                 </View>
               ) : null}
               {renderSuggestions('origin')}
@@ -601,7 +641,7 @@ export default function FindRideScreen({ navigation, route }) {
               </Text>
               <LocationPickerMap
                 value={locationPickerField === 'origin' ? originLocation : destinationLocation}
-                proximity={originLocation || destinationLocation}
+                proximity={originLocation || destinationLocation || userProximity}
                 onSelect={handleMapLocationSelect}
                 onSelectPlace={handleMapPlaceSelect}
               />

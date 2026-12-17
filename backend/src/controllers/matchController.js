@@ -269,8 +269,7 @@ const matchController = {
               });
             });
         }
-        emitToUser(match.user1_id, 'rideCompleted', { matchId, status: 'completed', match });
-        emitToUser(match.user2_id, 'rideCompleted', { matchId, status: 'completed', match });
+        participantIds.forEach((participantId) => emitToUser(participantId, 'rideCompleted', { matchId, status: 'completed', match }));
       }
 
       res.json({

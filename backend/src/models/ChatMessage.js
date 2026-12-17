@@ -9,7 +9,8 @@ const ChatMessage = sequelize.define('ChatMessage', {
   sender_name: { type: DataTypes.STRING, allowNull: true },
   receiver_id: { type: DataTypes.INTEGER, allowNull: true },
   message: { type: DataTypes.TEXT, allowNull: false },
-  seen: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }
+  seen: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  seen_by: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] }
 }, {
   tableName: 'chat_messages',
   timestamps: true

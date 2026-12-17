@@ -62,14 +62,21 @@ function parseRideTime(value, now = new Date()) {
 }
 
 async function ensureUser(userName, userEmail) {
+  const normalizedEmail = typeof userEmail === 'string' && userEmail.trim()
+    ? userEmail.trim().toLowerCase()
+    : `user-${Date.now()}@example.com`;
+  const normalizedName = typeof userName === 'string' && userName.trim()
+    ? userName.trim()
+    : 'Guest';
+
   if (!dbReady) {
     const store = getMemoryStore();
-    let user = store.users.find(u => u.email === userEmail);
+    let user = store.users.find(u => String(u.email || '').toLowerCase() === normalizedEmail);
     if (!user) {
       user = {
         id: store.users.length + 1,
-        name: userName || 'Guest',
-        email: userEmail || `user-${Date.now()}@example.com`,
+        name: normalizedName,
+        email: normalizedEmail,
         rating: 5.0
       };
       store.users.push(user);
@@ -77,11 +84,11 @@ async function ensureUser(userName, userEmail) {
     return user;
   }
 
-  let user = await User.findOne({ where: { email: userEmail } });
+  let user = await User.findOne({ where: { email: normalizedEmail } });
   if (!user) {
     user = await User.create({
-      name: userName || 'Guest',
-      email: userEmail || `user-${Date.now()}@example.com`,
+      name: normalizedName,
+      email: normalizedEmail,
       rating: 5.0
     });
   }

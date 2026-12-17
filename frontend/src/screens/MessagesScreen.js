@@ -21,10 +21,12 @@ export default function MessagesScreen({ navigation, route }) {
       return;
     }
 
-    const [requestResult, connectionResult] = await Promise.all([
+    const [requestResult, connectionResult, activeRidesResult] = await Promise.all([
       getJson(`/api/requests?userId=${user.id}&includeHistory=true`),
-      getJson(`/api/connections?userId=${user.id}`)
+      getJson(`/api/connections?userId=${user.id}`),
+      getJson(`/activeRides/${user.id}`).catch(() => ({ rides: [], completedRides: [] }))
     ]);
+
     const conversationById = new Map();
     const groupRequestIds = new Set();
 
@@ -32,24 +34,69 @@ export default function MessagesScreen({ navigation, route }) {
       .filter((connection) => connection.status === 'accepted')
       .forEach((connection) => {
         const requestId = Number(connection.ride_request_id);
-        if (!requestId) return;
+        const rideStatus = connection.rideRequest?.status;
+        if (!requestId || ['cancelled', 'withdrawn'].includes(rideStatus)) return;
         groupRequestIds.add(requestId);
+
+        const existing = conversationById.get(`request:${requestId}`);
+        const otherPerson = Number(connection.requester_id) === Number(user.id)
+          ? connection.recipient?.name
+          : connection.requester?.name;
+        const memberNames = [...new Set([...(existing?.memberNames || []), otherPerson].filter(Boolean))];
+
         conversationById.set(`request:${requestId}`, {
           id: requestId,
           roomId: `request:${requestId}`,
           rideRequestId: requestId,
-          matchId: connection.match_id || connection.rideRequest?.matchId,
-          title: connection.rideRequest?.destination || 'Shared ride',
-          subtitle: 'Group ride chat',
+          matchId: connection.match_id || connection.rideRequest?.matchId || existing?.matchId,
+          title: connection.rideRequest?.destination || existing?.title || 'Shared ride',
+          subtitle: memberNames.length ? `Group chat · ${memberNames.join(', ')}` : 'Group ride chat',
+          memberNames,
           isGroup: true,
-          request: connection.rideRequest
+          request: connection.rideRequest || existing?.request
         });
       });
 
+    [...(activeRidesResult.rides || []), ...(activeRidesResult.completedRides || [])].forEach((ride) => {
+      if (!ride?.id) return;
+      if (ride.match_type === 'group' && ride.group_request_id) {
+        groupRequestIds.add(Number(ride.group_request_id));
+        if (!conversationById.has(`request:${ride.group_request_id}`)) {
+          conversationById.set(`request:${ride.group_request_id}`, {
+            id: ride.group_request_id,
+            roomId: `request:${ride.group_request_id}`,
+            rideRequestId: ride.group_request_id,
+            matchId: ride.id,
+            title: ride.dropoff_location || 'Shared ride',
+            subtitle: 'Group ride chat',
+            isGroup: true,
+            request: ride
+          });
+        }
+        return;
+      }
+
+      const partnerName = Number(ride.user1_id) === Number(user.id)
+        ? (ride.user2_name || 'Matched rider')
+        : (ride.user1_name || 'Matched rider');
+
+      conversationById.set(`match:${ride.id}`, {
+        id: ride.id,
+        roomId: `match:${ride.id}`,
+        matchId: ride.id,
+        title: ride.dropoff_location || 'Ride match',
+        subtitle: `Direct chat · ${partnerName}`,
+        counterParty: partnerName,
+        isGroup: false,
+        request: ride
+      });
+    });
+
     (requestResult.requests || []).forEach((request) => {
       const requestId = Number(request.id || request._id);
-      if (!requestId || !request.matchId || request.status !== 'matched') return;
-      if (groupRequestIds.has(requestId)) return;
+      if (!requestId || !request.matchId) return;
+      if (!['grouped', 'matched', 'completed'].includes(request.status)) return;
+      if (groupRequestIds.has(requestId) || conversationById.has(`match:${request.matchId}`)) return;
       conversationById.set(`match:${request.matchId}`, {
         id: request.matchId,
         roomId: `match:${request.matchId}`,
@@ -84,7 +131,9 @@ export default function MessagesScreen({ navigation, route }) {
     const cleanups = [
       onSocket('chatMessage', () => refresh(false)),
       onSocket('connectionAccepted', () => refresh(false)),
-      onSocket('groupMatchFound', () => refresh(false))
+      onSocket('groupMatchFound', () => refresh(false)),
+      onSocket('requestUpdated', () => refresh(false)),
+      onSocket('rideConfirmed', () => refresh(false))
     ];
     return () => {
       active = false;
@@ -133,11 +182,12 @@ export default function MessagesScreen({ navigation, route }) {
             onPress={() => navigation.navigate('Chat', {
               matchId: thread.matchId,
               rideRequestId: thread.rideRequestId,
-              request: thread.request
+              request: thread.request,
+              counterParty: thread.counterParty
             })}
           >
             <Avatar
-              name={thread.title}
+              name={thread.counterParty || thread.title}
               size={44}
               color={thread.isGroup ? '#172542' : '#23192D'}
               borderColor={thread.isGroup ? '#00E5FF' : '#FF5E36'}
@@ -146,8 +196,8 @@ export default function MessagesScreen({ navigation, route }) {
             <View className="flex-1 min-w-0">
               <Text className="text-white font-extrabold text-sm" numberOfLines={1}>{thread.title}</Text>
               <View className="flex-row items-center gap-2 mt-1">
-                <View className={`px-2 py-0.5 rounded-md ${thread.isGroup ? 'bg-[#00E5FF]/12' : 'bg-[#FF5E36]/12'}`}>
-                  <Text className={`text-[10px] font-bold ${thread.isGroup ? 'text-[#00E5FF]' : 'text-[#FF9B83]'}`}>
+                <View className={`px-2 py-0.5 rounded-md max-w-full ${thread.isGroup ? 'bg-[#00E5FF]/12' : 'bg-[#FF5E36]/12'}`}>
+                  <Text className={`text-[10px] font-bold ${thread.isGroup ? 'text-[#00E5FF]' : 'text-[#FF9B83]'}`} numberOfLines={1}>
                     {thread.subtitle}
                   </Text>
                 </View>

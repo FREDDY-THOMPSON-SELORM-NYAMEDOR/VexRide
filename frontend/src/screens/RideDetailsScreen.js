@@ -5,6 +5,7 @@ import ScreenLayout from '../components/ScreenLayout';
 import LiveLocationMap from '../components/LiveLocationMap';
 import { CheckIcon, PinIcon, FlagIcon, ClockIcon, HomeIcon, UsersIcon, ChatIcon } from '../components/Icons';
 import { logError } from '../services/errorHandling';
+import { getStoredUser } from '../services/user';
 import { formatDateTimeDisplay } from '../utils/dateTime';
 
 export default function RideDetailsScreen({ navigation, route }) {
@@ -12,6 +13,11 @@ export default function RideDetailsScreen({ navigation, route }) {
   const matchId = route.params?.matchId || ride.matchId || ride.id;
   const rideRequestId = route.params?.rideRequestId || ride.group_request_id || null;
   const [liveLocationState, setLiveLocationState] = useState(route.params?.liveLocationState || ride.liveLocationState || null);
+  const [currentUser, setCurrentUser] = useState(null);
+
+  useEffect(() => {
+    getStoredUser().then(setCurrentUser);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +49,17 @@ export default function RideDetailsScreen({ navigation, route }) {
       : rideStatus === 'cancelled'
         ? 'cancelled'
         : 'pending';
+
+  const participantNames = Array.isArray(liveLocationState?.participants) && liveLocationState.participants.length
+    ? liveLocationState.participants.map((entry) => entry.name).filter(Boolean).join(', ')
+    : null;
+  const ridersDisplay = participantNames
+    || (ride.user1_name && ride.user2_name
+      ? `${ride.user1_name} & ${ride.user2_name}`
+      : ride.user1_name || ride.user2_name || 'Matched riders');
+  const chatPartnerName = Number(ride.user1_id) === Number(currentUser?.id)
+    ? (ride.user2_name || ride.user1_name)
+    : (ride.user1_name || ride.user2_name);
 
   const departureTime = ride.ride_time ? formatDateTimeDisplay(ride.ride_time) : 'TBD';
 
@@ -102,7 +119,7 @@ export default function RideDetailsScreen({ navigation, route }) {
               <View className="flex-1 min-w-0">
                 <Text className="text-slate-400 text-[10px] uppercase font-bold">Riders</Text>
                 <Text className="text-white text-xs font-extrabold mt-0.5" numberOfLines={2}>
-                  {ride.user1_name || 'Rider 1'} & {ride.user2_name || 'Rider 2'}
+                  {ridersDisplay}
                 </Text>
               </View>
             </View>
@@ -125,7 +142,7 @@ export default function RideDetailsScreen({ navigation, route }) {
             matchId,
             rideRequestId,
             request: ride,
-            counterParty: ride.user2_name || ride.user1_name
+            counterParty: chatPartnerName
           })}
           disabled={!matchId && !rideRequestId}
         >

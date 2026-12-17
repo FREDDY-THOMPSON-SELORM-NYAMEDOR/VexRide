@@ -165,7 +165,9 @@ export default function AppNavigator() {
           || (message.rideRequestId && Number(message.userId) !== Number(user.id))
         );
         const roomId = getChatRoomId(message.matchId, message.rideRequestId);
-        if (isRecipient && !message.seen && !isActiveChatMatch(roomId)) {
+        const fallbackMatchRoomId = message.matchId ? getChatRoomId(message.matchId, null) : null;
+        const viewingRoom = isActiveChatMatch(roomId) || (fallbackMatchRoomId && isActiveChatMatch(fallbackMatchRoomId));
+        if (isRecipient && !message.seen && !viewingRoom) {
           incrementUnread(roomId);
           setMessageNotice(message);
         }

@@ -5,10 +5,12 @@ import ScreenLayout from '../components/ScreenLayout';
 import { getStoredUser } from '../services/user';
 import { PinIcon, CalendarIcon, ClockIcon, WalletIcon, UsersIcon, ZapIcon, InfoIcon, ChevronRightIcon } from '../components/Icons';
 import { friendlyError, logError } from '../services/errorHandling';
+import { getSilentCurrentProximity } from '../services/currentLocation';
 import LocationPickerMap from '../components/LocationPickerMap';
 import DateTimePickerModal from '../components/DateTimePickerModal';
 import {
   createSearchSessionToken,
+  resolvePlaceBestEffort,
   retrieveSpecificPlace,
   reverseSpecificPlace,
   searchSpecificPlaces
@@ -39,6 +41,7 @@ export default function CreateGroupScreen({ navigation, route }) {
   const [locationSuggestions, setLocationSuggestions] = useState([]);
   const [locationSearchLoading, setLocationSearchLoading] = useState(false);
   const [pickerState, setPickerState] = useState(null);
+  const [userProximity, setUserProximity] = useState(null);
   const placeSessionTokenRef = useRef(createSearchSessionToken());
 
   const todayKey = formatDateKey(new Date());
@@ -48,6 +51,9 @@ export default function CreateGroupScreen({ navigation, route }) {
     let active = true;
     getStoredUser().then((user) => {
       if (active) setCurrentUser(user);
+    });
+    getSilentCurrentProximity().then((coords) => {
+      if (active && coords) setUserProximity(coords);
     });
     return () => { active = false; };
   }, []);
@@ -101,7 +107,7 @@ export default function CreateGroupScreen({ navigation, route }) {
     setLocationSearchLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const proximity = locationValues.origin || locationValues.destination;
+        const proximity = locationValues.origin || locationValues.destination || userProximity;
         const suggestions = await searchSpecificPlaces(activeLocationValue.trim(), {
           proximity,
           sessionToken: placeSessionTokenRef.current,
@@ -122,7 +128,7 @@ export default function CreateGroupScreen({ navigation, route }) {
       clearTimeout(timer);
       controller?.abort();
     };
-  }, [activeLocationField, activeLocationValue, locationValues.origin, locationValues.destination]);
+  }, [activeLocationField, activeLocationValue, locationValues.origin, locationValues.destination, userProximity]);
 
   function updateLocationText(field, value) {
     setLocationValues((previous) => ({ ...previous, [field]: null }));
@@ -235,14 +241,23 @@ export default function CreateGroupScreen({ navigation, route }) {
     try {
       setSubmitting(true);
       setMessage('');
+      const resolvedOrigin = await resolvePlaceBestEffort(origin.trim(), locationValues.origin, {
+        proximity: userProximity,
+        sessionToken: placeSessionTokenRef.current
+      });
+      const resolvedDestination = await resolvePlaceBestEffort(location.trim(), locationValues.destination, {
+        proximity: resolvedOrigin || userProximity,
+        sessionToken: placeSessionTokenRef.current
+      });
+      placeSessionTokenRef.current = createSearchSessionToken();
       await postJson('/createGroup', {
         location: location.trim(), origin: origin.trim(), scheduleDate: scheduleDate.trim(),
         budget: parsedBudget, maxMembers: parsedMaxMembers, time: time.trim(),
         joinDeadline: joinDeadline.trim(), split_rules: 'Even split', userId: currentUser.id,
-        originLatitude: locationValues.origin?.latitude,
-        originLongitude: locationValues.origin?.longitude,
-        destinationLatitude: locationValues.destination?.latitude,
-        destinationLongitude: locationValues.destination?.longitude
+        originLatitude: resolvedOrigin?.latitude,
+        originLongitude: resolvedOrigin?.longitude,
+        destinationLatitude: resolvedDestination?.latitude,
+        destinationLongitude: resolvedDestination?.longitude
       });
       navigation.navigate('BrowseGroups');
     } catch (error) {
@@ -537,7 +552,7 @@ export default function CreateGroupScreen({ navigation, route }) {
               </Text>
               <LocationPickerMap
                 value={locationValues[locationPickerField]}
-                proximity={locationValues.origin || locationValues.destination}
+                proximity={locationValues.origin || locationValues.destination || userProximity}
                 onSelect={handleMapLocationSelect}
                 onSelectPlace={handleMapPlaceSelect}
               />
